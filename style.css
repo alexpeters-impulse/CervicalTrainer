@@ -1,3 +1,5 @@
+@font-face{font-family:Figtree;src:url(fonts/figtree-latin-wght-normal.woff2) format('woff2');font-weight:300 900;font-display:swap}
+/* Impulse PT brand colors: --band (header/hero), --acc (buttons, targets) */
 :root{color-scheme:light dark;
   --bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#0f1a1c,#e9f1f0);--mute:light-dark(#53625f,#9fb1ad);
   --line:light-dark(#dbe4e2,#24322f);--card:light-dark(#f4f8f7,#141e20);
@@ -20,7 +22,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .hint{color:var(--mute);font-size:14px}
 .top{background:var(--band);color:var(--bandInk)}
 .top .row{min-height:60px;justify-content:space-between}
-.brand{font-weight:800;font-size:19px;text-decoration:none}
+.brand{font-size:19px;text-decoration:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.brand b{font-weight:800}.brand span{font-weight:500;opacity:.8;font-size:16px}
+.embed .top{display:none}
+.foot{border-top:1px solid var(--line);padding:22px 0;font-size:14px;color:var(--mute)}
 nav{display:flex;gap:18px}nav a{text-decoration:none;opacity:.85}nav a:hover{opacity:1}
 .hero{background:var(--band);color:var(--bandInk);padding:28px 0 44px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:36px;align-items:center}
@@ -50,7 +54,7 @@ th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);verti
 th{font-size:14px;color:var(--mute);font-weight:600}
 td button{min-height:36px;padding:0 12px;font-size:14px}
 .notes{padding-bottom:60px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:28px 40px}
 .cols p{margin:0 0 10px}
 #results{padding:28px 20px 60px}
 .sub{color:var(--mute);font-size:17px;margin-top:-6px}

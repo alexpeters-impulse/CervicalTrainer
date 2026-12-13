@@ -3,18 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cervical JPE trainer</title>
-<meta name="description" content="Webcam-based cervical joint position error (JPE) testing and head-guided target finding for sensorimotor training.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>Neck sensorimotor trainer | Impulse PT</title>
+<meta name="description" content="Camera-guided neck exercises from Impulse PT: head repositioning, target finding, movement tracking and target relocation. Runs in your browser; video never leaves your device.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap row">
-    <a class="brand" href="#home">Cervical JPE trainer</a>
-    <nav><a href="#exercises">Exercises</a><a href="#history">History</a><a href="#notes">Notes</a></nav>
+    <a class="brand" href="#home"><b>Impulse PT</b><span>Neck sensorimotor trainer</span></a>
+    <nav><a href="#exercises">Exercises</a><a href="#history">History</a><a href="#notes">About</a></nav>
   </div>
 </header>
 
@@ -22,12 +19,13 @@
   <section class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <h1>Head position sense, measured with the laptop camera</h1>
-        <p>The camera tracks the face and projects a virtual laser from the nose. Use it to test and train position sense with eyes closed, follow moving targets, and practise accurate head aiming.</p>
+        <h1>Neck control exercises, guided by your laptop camera</h1>
+        <p>The camera follows your face and shows a pointer where your nose is aimed. Use it for the head control and position sense exercises your physical therapist recommends. Video stays on your device.</p>
         <ol class="steps">
           <li>Sit upright 50 to 70 cm from the screen, face lit from the front.</li>
           <li>Start the camera and check the laser follows your nose.</li>
-          <li>Pick an exercise below. Each session begins with a 2 second neutral calibration.</li>
+          <li>Pick an exercise below. Each session starts by holding still for 2 seconds to set your neutral position.</li>
+          <li>Stop and rest if dizziness, headache or neck pain increases.</li>
         </ol>
         <div class="btns">
           <button id="cam-btn" class="primary">Start camera</button>
@@ -47,21 +45,21 @@
     <div class="cards">
       <article class="card">
         <h3>Target finding</h3>
-        <p>Steer the nose laser onto each target and hold it there. Measures time to target, path efficiency and overshoot. With the cursor hidden it becomes a relocation task scored by landing error.</p>
+        <p>Steer the nose laser onto each target and hold it there. Shows how quickly and directly you got there. With the pointer hidden, it shows how close you landed instead.</p>
         <div class="form">
           <label>Targets<select id="tf-n"><option>8</option><option>12</option><option>20</option><option>30</option></select></label>
           <label>Target size<select id="tf-size"><option value="6">Large (6°)</option><option value="4">Medium (4°)</option><option value="2.5">Small (2.5°)</option></select></label>
           <label>Range<select id="tf-range"><option value="20">Narrow (±20° / ±12°)</option><option value="30">Medium (±30° / ±18°)</option><option value="40">Wide (±40° / ±24°)</option></select></label>
           <label>Hold time<select id="tf-dwell"><option value="500">0.5 s</option><option value="800">0.8 s</option><option value="1200">1.2 s</option></select></label>
-          <label>Pattern<select id="tf-pattern"><option value="random">Target to target</option><option value="center">Return to centre each time</option></select></label>
+          <label>Pattern<select id="tf-pattern"><option value="random">Target to target</option><option value="center">Return to center each time</option></select></label>
           <label>Cursor<select id="tf-vision"><option value="visible">Visible</option><option value="hidden">Hidden after movement starts</option></select></label>
         </div>
         <button class="primary go" data-ex="tf">Start target finding</button>
       </article>
 
       <article class="card">
-        <h3>Joint position error</h3>
-        <p>Eyes closed, move the head away and return to the starting position. Voice cues guide each trial. The return position is compared with the start and reported in degrees.</p>
+        <h3>Head repositioning</h3>
+        <p>With eyes closed, turn your head away and bring it back to where you started. Voice cues guide each repetition, and the app shows how close you came, in degrees.</p>
         <div class="form">
           <fieldset><legend>Movements</legend>
             <label class="chk"><input type="checkbox" id="jpe-rotL"> Rotation left</label>
@@ -69,20 +67,20 @@
             <label class="chk"><input type="checkbox" id="jpe-flex"> Flexion</label>
             <label class="chk"><input type="checkbox" id="jpe-ext"> Extension</label>
           </fieldset>
-          <label>Trials per movement<select id="jpe-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
-          <label>Order<select id="jpe-order"><option value="blocked">Blocked by movement</option><option value="random">Randomised</option></select></label>
-          <label>Mode<select id="jpe-mode"><option value="test">Test (no feedback)</option><option value="train">Training (feedback after each trial)</option></select></label>
+          <label>Repetitions per movement<select id="jpe-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
+          <label>Order<select id="jpe-order"><option value="blocked">Blocked by movement</option><option value="random">Randomized</option></select></label>
+          <label>Mode<select id="jpe-mode"><option value="test">Challenge (no feedback)</option><option value="train">Practice (feedback after each repetition)</option></select></label>
           <label>Minimum excursion<select id="jpe-thr"><option value="20">20° rotation / 12° flex-ext</option><option value="30">30° rotation / 18° flex-ext</option><option value="40">40° rotation / 24° flex-ext</option></select></label>
-          <label>Reference<select id="jpe-rezero"><option value="on">Start position of each trial</option><option value="off">Calibrated neutral only</option></select></label>
+          <label>Return to<select id="jpe-rezero"><option value="on">Start of each repetition</option><option value="off">Calibrated neutral only</option></select></label>
           <label>Excursion tick<select id="jpe-tick"><option value="on">Tick when far enough</option><option value="off">Off</option></select></label>
         </div>
-        <p class="hint">Space bar marks the return position manually (for a clinician). Otherwise it is recorded automatically once the head is still.</p>
-        <button class="primary go" data-ex="jpe">Start JPE</button>
+        <p class="hint">Your finishing position is recorded once you hold still. A helper can also press the space bar to record it.</p>
+        <button class="primary go" data-ex="jpe">Start head repositioning</button>
       </article>
 
       <article class="card">
         <h3>Movement tracking</h3>
-        <p>Follow a moving target with the nose laser as it traces a figure of eight, a zigzag with sudden turns, or a random curve. Measures how closely and how smoothly the head follows, and how far it lags behind.</p>
+        <p>Follow a moving target with the nose laser as it traces a figure of eight, a zigzag with sudden turns, or a random curve. Shows how closely you followed and how far you lagged behind.</p>
         <div class="form">
           <label>Patterns<select id="mt-pattern"><option value="all">All three in turn</option><option value="eight">Figure of eight</option><option value="zigzag">Zigzag</option><option value="random">Random curve</option></select></label>
           <label>Speed<select id="mt-speed"><option value="8">Slow (8°/s)</option><option value="14">Medium (14°/s)</option><option value="22">Fast (22°/s)</option></select></label>
@@ -94,7 +92,7 @@
 
       <article class="card">
         <h3>Target relocation</h3>
-        <p>With eyes open, hold the laser on a target away from centre to memorise it, return to centre, then close your eyes and find it again. Scored by how far you land from the target.</p>
+        <p>With eyes open, hold the laser on a target away from center to memorize it, return to center, then close your eyes and find it again. The app shows how far from the target you finished.</p>
         <div class="form">
           <fieldset><legend>Target positions</legend>
             <label class="chk"><input type="checkbox" id="rl-rotL"> Rotation left</label>
@@ -103,11 +101,11 @@
             <label class="chk"><input type="checkbox" id="rl-ext"> Extension</label>
           </fieldset>
           <label>Target distance<select id="rl-amp"><option value="20">20° rotation / 12° flex-ext</option><option value="30">30° rotation / 18° flex-ext</option><option value="40">40° rotation / 24° flex-ext</option></select></label>
-          <label>Trials per position<select id="rl-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
-          <label>Order<select id="rl-order"><option value="blocked">Blocked by position</option><option value="random">Randomised</option></select></label>
-          <label>Mode<select id="rl-mode"><option value="test">Test (no feedback)</option><option value="train">Training (feedback after each trial)</option></select></label>
+          <label>Repetitions per position<select id="rl-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
+          <label>Order<select id="rl-order"><option value="blocked">Blocked by position</option><option value="random">Randomized</option></select></label>
+          <label>Mode<select id="rl-mode"><option value="test">Challenge (no feedback)</option><option value="train">Practice (feedback after each repetition)</option></select></label>
         </div>
-        <p class="hint">Space bar marks the landing position manually.</p>
+        <p class="hint">A helper can press the space bar to record the finishing position.</p>
         <button class="primary go" data-ex="rl">Start target relocation</button>
       </article>
     </div>
@@ -135,30 +133,27 @@
   </section>
 
   <section id="notes" class="wrap notes">
-    <h2>How the measures work</h2>
+    <h2>About these exercises</h2>
     <div class="cols">
       <div>
-        <h3>Tracking</h3>
-        <p>A face landmark model runs locally in the browser; no video leaves the device. Head orientation comes from the face's 3D transform, and the laser is the direction the nose points, relative to the neutral calibration. Readings are in degrees of head rotation, independent of how far you sit from the screen.</p>
-        <p>Face tracking becomes unreliable beyond roughly 50 to 60° of rotation. JPE needs only the return position, which is near neutral, so excursions of 30 to 45° are enough.</p>
+        <h3>What they train</h3>
+        <p>Your neck muscles and joints feed the brain a constant sense of where your head is. These exercises practice that sense and the control that goes with it: returning the head to a position with eyes closed, aiming it accurately, and following a moving target smoothly.</p>
+        <p>Use them as part of the home program your physical therapist gives you, at the settings they suggest.</p>
       </div>
       <div>
-        <h3>JPE scores</h3>
-        <p><b>Absolute error (AE)</b>: mean distance between start and return position, combining horizontal and vertical components. <b>Constant error (CE)</b>: signed error along the movement axis; positive means overshoot past the start, negative means undershoot. <b>Variable error (VE)</b>: standard deviation of the signed error.</p>
-        <p>Mean errors above 4.5° are commonly treated as above normal (Revel et al. 1991; Treleaven et al. 2003). That cut-off comes from laser-and-target methods; this camera method has not been validated against them.</p>
+        <h3>How the camera follows you</h3>
+        <p>A face-tracking model runs inside your browser and works out which way your head is turned. The pointer shows where your nose is aimed, measured from the neutral position set at the start of each session. Video is never recorded or sent anywhere.</p>
+        <p>Tracking works best facing a light source, with your whole face in view. It becomes less reliable beyond about 50 to 60 degrees of turning.</p>
       </div>
       <div>
-        <h3>Target finding scores</h3>
-        <p><b>Reaction time</b>: target onset to 2° of movement. <b>Time to target</b>: onset to the entry that led to a successful hold. <b>Efficiency</b>: straight-line distance divided by the path travelled. <b>Overshoots</b>: extra entries into the target before the hold succeeded.</p>
-        <p class="hint">For education and exercise only. Not a medical device and not a diagnosis.</p>
+        <h3>Reading your numbers</h3>
+        <p><b>Error</b> is how far, in degrees, you finished from where you aimed. <b>Past or short</b> shows whether you tended to go beyond the spot or stop before it. <b>Consistency</b> (VE) shows how much that varied from one repetition to the next. In movement tracking, <b>lag</b> is how far behind the target you followed.</p>
+        <p>Watch the trend across sessions rather than any single result, and share your history with your therapist if they ask for it.</p>
       </div>
       <div>
-        <h3>Movement tracking scores</h3>
-        <p><b>Tracking error</b>: mean distance between the laser and the target while it moves. <b>Time on target</b>: share of samples within 3° of the target centre. <b>Lag</b>: the time delay that best lines up the head trace with the target path; <b>error after lag</b> shows how well the shape was followed once that delay is removed. Based on the moving-target ("Fly") method of Kristjansson and colleagues.</p>
-      </div>
-      <div>
-        <h3>Relocation scores</h3>
-        <p>Error between the eyes-closed landing position and the remembered target, with the same AE, CE and VE breakdown as JPE. Here positive CE means past the target and negative means short of it. Relocating to a position away from neutral is often more demanding than returning to neutral (Treleaven et al.).</p>
+        <h3>Safety</h3>
+        <p>Do these seated, with a stable chair. Move slowly and only within a comfortable range. Stop and rest if dizziness, headache, nausea or neck pain increases, and let your physical therapist know.</p>
+        <p class="hint">For exercise and education only. This tool does not diagnose, assess or treat any condition and is not a substitute for care from a licensed professional.</p>
       </div>
     </div>
   </section>
@@ -173,6 +168,13 @@
   <div class="scroll"><table class="stack" id="res-table"></table></div>
   <div class="btns"><button id="res-csv" class="primary">Download CSV</button><button id="res-copy" class="ghost">Copy summary</button></div>
 </section>
+
+<footer class="foot">
+  <div class="wrap row between">
+    <span>© Impulse PT. For exercise and education only.</span>
+    <span>Face tracking: <a href="licenses/MediaPipe-Apache-2.0.txt">MediaPipe</a> (Apache 2.0) · Font: <a href="licenses/Figtree-OFL.txt">Figtree</a> (OFL)</span>
+  </div>
+</footer>
 
 <div id="stage" hidden>
   <canvas id="stage-c"></canvas>

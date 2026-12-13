@@ -1,6 +1,8 @@
 import { FaceLandmarker, FilesetResolver } from './vendor/vision_bundle.mjs';
 
 const $ = s => document.querySelector(s);
+// ?embed hides the page header when shown inside a WordPress/Elementor iframe
+if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
 const D = 180 / Math.PI;
 const ACC = '#ff5a3c', TEAL = '#14a3a0', CUR = '#ffffff';
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
@@ -250,7 +252,7 @@ class TargetFinding {
   }
   hud() { return `Target ${Math.min(this.i + 1, this.n)} / ${this.n}`; }
   msg() {
-    if (this.phase === 'center') return 'Back to the centre';
+    if (this.phase === 'center') return 'Back to the center';
     if (this.phase === 'feedback' && this.hidden) return `${f1(this.land.d)}° off<small>white cross is where you landed</small>`;
     if (this.phase === 'feedback' && !this.land.hit) return 'Time up';
     return '';
@@ -293,7 +295,7 @@ const DIRS = {
 };
 class JPE {
   constructor() {
-    this.kind = 'jpe'; this.name = 'Joint position error';
+    this.kind = 'jpe'; this.name = 'Head repositioning';
     this.dirs = Object.keys(DIRS).filter(k => S['jpe-' + k]);
     if (!this.dirs.length) this.dirs = ['rotL', 'rotR'];
     this.nPer = +S['jpe-n']; this.train = S['jpe-mode'] === 'train'; this.rezero = S['jpe-rezero'] === 'on';
@@ -366,7 +368,7 @@ class JPE {
       this.phase = 'feedback'; this.until = now + 4000;
     } else { this.phase = 'gap'; this.until = now + 900; }
   }
-  hud() { return `Trial ${Math.min(this.k + 1, this.seq.length)} / ${this.seq.length} · ${DIRS[this.cur?.dir]?.label || ''}`; }
+  hud() { return `Rep ${Math.min(this.k + 1, this.seq.length)} / ${this.seq.length} · ${DIRS[this.cur?.dir]?.label || ''}`; }
   msg() {
     const c = this.cur; if (!c) return '';
     if (this.phase === 'ready') return 'Eyes closed, hold neutral<small>the cue sounds when you are still</small>';
@@ -386,8 +388,8 @@ class JPE {
     }
     if (this.phase === 'feedback') {
       const s = Math.min(W, H) * 0.32 / 10;
-      ring(x, cx, cy, 4.5 * s, '#ffffff55', 2);
-      x.fillStyle = '#ffffff88'; x.font = '13px Figtree,sans-serif'; x.textAlign = 'left'; x.fillText('4.5°', cx + 4.5 * s * 0.72, cy - 4.5 * s * 0.72);
+      ring(x, cx, cy, 5 * s, '#ffffff55', 2);
+      x.fillStyle = '#ffffff88'; x.font = '13px Figtree,sans-serif'; x.textAlign = 'left'; x.fillText('5°', cx + 5 * s * 0.72, cy - 5 * s * 0.72);
       cross(x, cx, cy, 14, '#ffffffaa');
       const ex = Math.max(-11, Math.min(11, this.last.end_yaw)), ep = Math.max(-11, Math.min(11, this.last.end_pitch));
       dot(x, cx + ex * s, cy - ep * s, ACC);
@@ -540,7 +542,7 @@ class Relocation {
     const d = DIRS[this.seq[this.k]];
     this.t = { y: d.axis === 'y' ? d.sign * this.amp : 0, p: d.axis === 'p' ? d.sign * this.ampP : 0 };
     this.phase = 'center'; this.still = null; this.ph0 = now;
-    if (!first) say(this.train ? 'Back to the centre.' : 'Open your eyes. Back to the centre.');
+    if (!first) say(this.train ? 'Back to the center.' : 'Open your eyes. Back to the center.');
   }
   retry(now) { say('Let\'s repeat that one.'); this.redo = true; this.phase = 'gap'; this.until = now + 2500; }
   update(now, P) {
@@ -561,7 +563,7 @@ class Relocation {
     if (this.phase === 'show') {
       if (dt <= this.r) {
         this.inSince ??= now;
-        if (now - this.inSince >= 2000) { beep(990, 0.12); say('Remember this position. Now back to the centre.'); this.phase = 'back'; this.still = null; }
+        if (now - this.inSince >= 2000) { beep(990, 0.12); say('Remember this position. Now back to the center.'); this.phase = 'back'; this.still = null; }
       } else this.inSince = null;
       if (now - this.ph0 > 20000) this.retry(now);
       return;
@@ -584,12 +586,12 @@ class Relocation {
     if (this.train) { say('Open your eyes. ' + errWords(ey, ep)); this.phase = 'feedback'; this.until = now + 4000; }
     else { this.phase = 'gap'; this.until = now + 800; }
   }
-  hud() { return `Trial ${Math.min(this.k + 1, this.seq.length)} / ${this.seq.length} · ${DIRS[this.seq[Math.min(this.k, this.seq.length - 1)]].label}`; }
+  hud() { return `Rep ${Math.min(this.k + 1, this.seq.length)} / ${this.seq.length} · ${DIRS[this.seq[Math.min(this.k, this.seq.length - 1)]].label}`; }
   msg() {
     const m = {
-      center: 'Eyes open, centre the pointer',
+      center: 'Eyes open, center the pointer',
       show: 'Move onto the target and hold<small>remember where it is</small>',
-      back: 'Back to the centre',
+      back: 'Back to the center',
       close: 'Close your eyes<small>find the target after the beep</small>',
       relocate: 'Find the target, eyes closed<small>hold still when you think you are there</small>'
     }[this.phase];
@@ -678,7 +680,7 @@ async function startExercise(kind) {
   ST.ex = new ({ tf: TargetFinding, jpe: JPE, mt: MovingTarget, rl: Relocation })[kind]();
   ST.phase = 'calib'; ST.still = null; ST.on = true; ST.t0 = performance.now();
   $('#stage').hidden = false; $('#hud-title').textContent = ST.ex.name;
-  say(S.src === 'mouse' ? 'Put the pointer on the centre dot and hold still.' : 'Sit upright, face the centre of the screen, and hold still.');
+  say(S.src === 'mouse' ? 'Put the pointer on the center dot and hold still.' : 'Sit upright, face the center of the screen, and hold still.');
 }
 function stageFrame(now) {
   const cv = $('#stage-c'), { x, w, h } = sizeCanvas(cv), ex = ST.ex, g = ex.gain(w, h);
@@ -693,7 +695,7 @@ function stageFrame(now) {
     } else ST.still = null;
     cross(x, w / 2, h / 2, 16, '#ffffffcc');
     if (ST.still) arc(x, w / 2, h / 2, 30, (now - ST.still) / 1800, TEAL);
-    msg = 'Face the centre and hold still<small>setting your neutral position</small>';
+    msg = 'Face the center and hold still<small>setting your neutral position</small>';
     $('#hud-prog').textContent = '';
   } else {
     ex.update(now, P);
@@ -726,13 +728,13 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- results ---------- */
+const modeName = s => s.settings.mode === 'train' ? 'practice' : 'challenge';
 function headline(s) {
   const m = s.summary, end = s.partial ? ' · stopped early' : '';
-  if (s.kind === 'rl') return [`Mean relocation error ${f1(m.ae)}°`, `${m.n} trials · ${s.settings.amplitude}° targets · ${s.settings.mode === 'train' ? 'training' : 'test'} mode${end}`];
+  if (s.kind === 'rl') return [`Mean relocation error ${f1(m.ae)}°`, `${m.n} repetitions · ${s.settings.amplitude}° targets · ${modeName(s)} mode${end}`];
   if (s.kind === 'mt') return [`Tracking error ${f1(m.err)}°, on target ${Math.round(m.on)}% of the time`, `${m.n} pattern${m.n > 1 ? 's' : ''} · ${s.settings.speed}°/s · ${s.settings.duration} s each${end}`];
   if (s.kind === 'jpe') {
-    const bad = m.ae > 4.5;
-    return [`Mean JPE ${f1(m.ae)}°, ${bad ? 'above' : 'within'} the 4.5° reference`, `${m.n} trials · ${s.settings.mode === 'train' ? 'training' : 'test'} mode${s.partial ? ' · stopped early' : ''}`];
+    return [`Average repositioning error ${f1(m.ae)}°`, `${m.n} repetitions · ${modeName(s)} mode${end}`];
   }
   if (m.hidden) return [`Landed ${f1(m.err)}° from target on average`, `${m.n} targets, cursor hidden${s.partial ? ' · stopped early' : ''}`];
   return [`${m.hits} of ${m.n} targets found, median ${f1(m.mt / 1000)} s`, `${s.settings.size}° targets, ±${s.settings.range}° range${s.partial ? ' · stopped early' : ''}`];
@@ -741,7 +743,7 @@ function oneLine(s) {
   const m = s.summary;
   if (s.kind === 'rl') return `Relocation ${f1(m.ae)}° (` + Object.entries(m.by).map(([d, v]) => `${DIRS[d].short} ${f1(v.ae)}`).join(', ') + ')';
   if (s.kind === 'mt') return `${f1(m.err)}° error · ${Math.round(m.on)}% on target · ${Math.round(m.lag)} ms lag`;
-  if (s.kind === 'jpe') return `AE ${f1(m.ae)}° (` + Object.entries(m.by).map(([d, v]) => `${DIRS[d].short} ${f1(v.ae)}`).join(', ') + ')';
+  if (s.kind === 'jpe') return `Repositioning ${f1(m.ae)}° (` + Object.entries(m.by).map(([d, v]) => `${DIRS[d].short} ${f1(v.ae)}`).join(', ') + ')';
   if (m.hidden) return `${f1(m.err)}° landing error, ${m.n} targets`;
   return `${m.hits}/${m.n} hit · ${f1(m.mt / 1000)} s · ${f1(m.eff * 100)}% efficient`;
 }
@@ -749,13 +751,13 @@ function figs(s) {
   const m = s.summary, F = [];
   if (s.kind === 'rl') {
     F.push([f1(m.ae) + '°', 'Overall relocation error']);
-    for (const [d, v] of Object.entries(m.by)) F.push([f1(v.ae) + '°', `${DIRS[d].label}: CE ${v.ce >= 0 ? '+' : ''}${f1(v.ce)}°, VE ${f1(v.ve)}°`]);
+    for (const [d, v] of Object.entries(m.by)) F.push([f1(v.ae) + '°', `${DIRS[d].label}: ${v.ce >= 0 ? 'past' : 'short'} by ${f1(Math.abs(v.ce))}° on average, consistency ±${f1(v.ve)}°`]);
   } else if (s.kind === 'mt') {
     F.push([f1(m.err) + '°', 'Mean tracking error'], [Math.round(m.on) + '%', 'Time on target'], [Math.round(m.lag) + ' ms', 'Median lag behind target']);
     for (const t of s.trials) F.push([f1(t.mean_err) + '°', `${t.pattern}: ${t.on_target_pct}% on target`]);
   } else if (s.kind === 'jpe') {
-    F.push([f1(m.ae) + '°', 'Overall absolute error', m.ae > 4.5]);
-    for (const [d, v] of Object.entries(m.by)) F.push([f1(v.ae) + '°', `${DIRS[d].label}: CE ${v.ce >= 0 ? '+' : ''}${f1(v.ce)}°, VE ${f1(v.ve)}°`, v.ae > 4.5]);
+    F.push([f1(m.ae) + '°', 'Average repositioning error']);
+    for (const [d, v] of Object.entries(m.by)) F.push([f1(v.ae) + '°', `${DIRS[d].label}: ${v.ce >= 0 ? 'past' : 'short'} by ${f1(Math.abs(v.ce))}° on average, consistency ±${f1(v.ve)}°`]);
   } else if (m.hidden) {
     F.push([f1(m.err) + '°', 'Mean landing error'], [f1(m.rt) + ' ms', 'Median reaction time'], [f1(m.eff * 100) + '%', 'Path efficiency']);
   } else {
@@ -764,8 +766,8 @@ function figs(s) {
   return F.map(([v, l, bad]) => `<div class="fig"><b class="${bad ? 'bad' : ''}">${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
 }
 const COLS = {
-  jpe: [['trial', 'Trial'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['end_yaw', 'Horiz. °'], ['end_pitch', 'Vert. °'], ['signed_deg', 'Over(+)/under(−) °'], ['peak_deg', 'Excursion °']],
-  rl: [['trial', 'Trial'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['err_yaw', 'Horiz. °'], ['err_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °']],
+  jpe: [['trial', 'Rep'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['end_yaw', 'Horiz. °'], ['end_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °'], ['peak_deg', 'Excursion °']],
+  rl: [['trial', 'Rep'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['err_yaw', 'Horiz. °'], ['err_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °']],
   mt: [['trial', '#'], ['pattern', 'Pattern'], ['speed', 'Speed °/s'], ['mean_err', 'Mean error °'], ['rms_err', 'RMS error °'], ['on_target_pct', 'On target %'], ['lag_ms', 'Lag ms'], ['err_at_lag', 'Error after lag °'], ['lost_pct', 'Tracking lost %']],
   tf: [['trial', 'Target'], ['target_yaw', 'Yaw °'], ['target_pitch', 'Pitch °'], ['hit', 'Found'], ['reaction_ms', 'Reaction ms'], ['movement_ms', 'Time ms'], ['efficiency', 'Efficiency'], ['overshoots', 'Overshoots'], ['error_deg', 'End error °']]
 };
@@ -809,10 +811,10 @@ function drawPlot(s) {
     const ds = Object.keys(s.summary.by), n = ds.length, pw = w / n, R = Math.min(pw, h) / 2 - 26;
     ds.forEach((d, i) => {
       const cx = pw * i + pw / 2, cy = h / 2 + 10, sc = R / 10;
-      ring(x, cx, cy, R, faint(ink), 1); ring(x, cx, cy, 4.5 * sc, ink, 1.5); cross(x, cx, cy, R, faint(ink));
+      ring(x, cx, cy, R, faint(ink), 1); ring(x, cx, cy, 5 * sc, ink, 1.5); cross(x, cx, cy, R, faint(ink));
       x.fillStyle = ink; x.textAlign = 'center'; x.font = '600 15px Figtree,sans-serif';
       x.fillText(`${DIRS[d].label}: ${f1(s.summary.by[d].ae)}°`, cx, 18);
-      x.font = '12px Figtree,sans-serif'; x.fillText('4.5°', cx + 4.5 * sc + 14, cy - 4);
+      x.font = '12px Figtree,sans-serif'; x.fillText('5°', cx + 5 * sc + 12, cy - 4);
       x.fillText('±10°', cx + R - 14, cy + R - 2);
       for (const t of s.trials.filter(t => t.dir === d)) {
         const ex = Math.max(-10, Math.min(10, t.err_yaw ?? t.end_yaw)), ep = Math.max(-10, Math.min(10, t.err_pitch ?? t.end_pitch));
@@ -866,7 +868,7 @@ $('#hist').onclick = e => {
   if (b.dataset.v) showResults(all[+b.dataset.v]);
   if (b.dataset.d) { all.splice(+b.dataset.d, 1); store.set('jpe.sessions', all); renderHistory(); }
 };
-$('#csv-all').onclick = () => { const all = store.get('jpe.sessions', []); if (all.length) download('jpe-trainer-history.csv', toCSV(all)); };
+$('#csv-all').onclick = () => { const all = store.get('jpe.sessions', []); if (all.length) download('impulse-pt-neck-trainer-history.csv', toCSV(all)); };
 $('#clear-all').onclick = e => {
   const b = e.currentTarget;
   if (b.dataset.arm) { store.set('jpe.sessions', []); renderHistory(); b.textContent = 'Clear history'; delete b.dataset.arm; }
