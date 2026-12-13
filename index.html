@@ -23,7 +23,7 @@
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <h1>Head position sense, measured with the laptop camera</h1>
-        <p>The camera tracks the face and projects a virtual laser from the nose. Use it for joint position error testing with eyes closed, or for target finding to train head-eye control.</p>
+        <p>The camera tracks the face and projects a virtual laser from the nose. Use it to test and train position sense with eyes closed, follow moving targets, and practise accurate head aiming.</p>
         <ol class="steps">
           <li>Sit upright 50 to 70 cm from the screen, face lit from the front.</li>
           <li>Start the camera and check the laser follows your nose.</li>
@@ -79,6 +79,37 @@
         <p class="hint">Space bar marks the return position manually (for a clinician). Otherwise it is recorded automatically once the head is still.</p>
         <button class="primary go" data-ex="jpe">Start JPE</button>
       </article>
+
+      <article class="card">
+        <h3>Movement tracking</h3>
+        <p>Follow a moving target with the nose laser as it traces a figure of eight, a zigzag with sudden turns, or a random curve. Measures how closely and how smoothly the head follows, and how far it lags behind.</p>
+        <div class="form">
+          <label>Patterns<select id="mt-pattern"><option value="all">All three in turn</option><option value="eight">Figure of eight</option><option value="zigzag">Zigzag</option><option value="random">Random curve</option></select></label>
+          <label>Speed<select id="mt-speed"><option value="8">Slow (8°/s)</option><option value="14">Medium (14°/s)</option><option value="22">Fast (22°/s)</option></select></label>
+          <label>Duration per pattern<select id="mt-dur"><option value="20">20 s</option><option value="30">30 s</option><option value="45">45 s</option></select></label>
+          <label>Range<select id="mt-range"><option value="20">Narrow (±20° / ±12°)</option><option value="30">Medium (±30° / ±18°)</option><option value="40">Wide (±40° / ±24°)</option></select></label>
+        </div>
+        <button class="primary go" data-ex="mt">Start movement tracking</button>
+      </article>
+
+      <article class="card">
+        <h3>Target relocation</h3>
+        <p>With eyes open, hold the laser on a target away from centre to memorise it, return to centre, then close your eyes and find it again. Scored by how far you land from the target.</p>
+        <div class="form">
+          <fieldset><legend>Target positions</legend>
+            <label class="chk"><input type="checkbox" id="rl-rotL"> Rotation left</label>
+            <label class="chk"><input type="checkbox" id="rl-rotR"> Rotation right</label>
+            <label class="chk"><input type="checkbox" id="rl-flex"> Flexion</label>
+            <label class="chk"><input type="checkbox" id="rl-ext"> Extension</label>
+          </fieldset>
+          <label>Target distance<select id="rl-amp"><option value="20">20° rotation / 12° flex-ext</option><option value="30">30° rotation / 18° flex-ext</option><option value="40">40° rotation / 24° flex-ext</option></select></label>
+          <label>Trials per position<select id="rl-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
+          <label>Order<select id="rl-order"><option value="blocked">Blocked by position</option><option value="random">Randomised</option></select></label>
+          <label>Mode<select id="rl-mode"><option value="test">Test (no feedback)</option><option value="train">Training (feedback after each trial)</option></select></label>
+        </div>
+        <p class="hint">Space bar marks the landing position manually.</p>
+        <button class="primary go" data-ex="rl">Start target relocation</button>
+      </article>
     </div>
 
     <details class="card settings">
@@ -120,6 +151,14 @@
         <h3>Target finding scores</h3>
         <p><b>Reaction time</b>: target onset to 2° of movement. <b>Time to target</b>: onset to the entry that led to a successful hold. <b>Efficiency</b>: straight-line distance divided by the path travelled. <b>Overshoots</b>: extra entries into the target before the hold succeeded.</p>
         <p class="hint">For education and exercise only. Not a medical device and not a diagnosis.</p>
+      </div>
+      <div>
+        <h3>Movement tracking scores</h3>
+        <p><b>Tracking error</b>: mean distance between the laser and the target while it moves. <b>Time on target</b>: share of samples within 3° of the target centre. <b>Lag</b>: the time delay that best lines up the head trace with the target path; <b>error after lag</b> shows how well the shape was followed once that delay is removed. Based on the moving-target ("Fly") method of Kristjansson and colleagues.</p>
+      </div>
+      <div>
+        <h3>Relocation scores</h3>
+        <p>Error between the eyes-closed landing position and the remembered target, with the same AE, CE and VE breakdown as JPE. Here positive CE means past the target and negative means short of it. Relocating to a position away from neutral is often more demanding than returning to neutral (Treleaven et al.).</p>
       </div>
     </div>
   </section>
