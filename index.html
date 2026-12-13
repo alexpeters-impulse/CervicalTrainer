@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cervical JPE trainer</title>
+<meta name="description" content="Webcam-based cervical joint position error (JPE) testing and head-guided target finding for sensorimotor training.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap row">
+    <a class="brand" href="#home">Cervical JPE trainer</a>
+    <nav><a href="#exercises">Exercises</a><a href="#history">History</a><a href="#notes">Notes</a></nav>
+  </div>
+</header>
+
+<main id="home">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1>Head position sense, measured with the laptop camera</h1>
+        <p>The camera tracks the face and projects a virtual laser from the nose. Use it for joint position error testing with eyes closed, or for target finding to train head-eye control.</p>
+        <ol class="steps">
+          <li>Sit upright 50 to 70 cm from the screen, face lit from the front.</li>
+          <li>Start the camera and check the laser follows your nose.</li>
+          <li>Pick an exercise below. Each session begins with a 2 second neutral calibration.</li>
+        </ol>
+        <div class="btns">
+          <button id="cam-btn" class="primary">Start camera</button>
+          <button id="zero-btn" class="ghost">Set neutral</button>
+        </div>
+        <p class="status"><span id="status" class="pill">Camera off</span> <span id="readout"></span></p>
+      </div>
+      <div class="preview">
+        <canvas id="prev" aria-label="Camera preview with nose tracking"></canvas>
+        <video id="vid" playsinline muted></video>
+      </div>
+    </div>
+  </section>
+
+  <section id="exercises" class="wrap">
+    <h2>Exercises</h2>
+    <div class="cards">
+      <article class="card">
+        <h3>Target finding</h3>
+        <p>Steer the nose laser onto each target and hold it there. Measures time to target, path efficiency and overshoot. With the cursor hidden it becomes a relocation task scored by landing error.</p>
+        <div class="form">
+          <label>Targets<select id="tf-n"><option>8</option><option>12</option><option>20</option><option>30</option></select></label>
+          <label>Target size<select id="tf-size"><option value="6">Large (6°)</option><option value="4">Medium (4°)</option><option value="2.5">Small (2.5°)</option></select></label>
+          <label>Range<select id="tf-range"><option value="20">Narrow (±20° / ±12°)</option><option value="30">Medium (±30° / ±18°)</option><option value="40">Wide (±40° / ±24°)</option></select></label>
+          <label>Hold time<select id="tf-dwell"><option value="500">0.5 s</option><option value="800">0.8 s</option><option value="1200">1.2 s</option></select></label>
+          <label>Pattern<select id="tf-pattern"><option value="random">Target to target</option><option value="center">Return to centre each time</option></select></label>
+          <label>Cursor<select id="tf-vision"><option value="visible">Visible</option><option value="hidden">Hidden after movement starts</option></select></label>
+        </div>
+        <button class="primary go" data-ex="tf">Start target finding</button>
+      </article>
+
+      <article class="card">
+        <h3>Joint position error</h3>
+        <p>Eyes closed, move the head away and return to the starting position. Voice cues guide each trial. The return position is compared with the start and reported in degrees.</p>
+        <div class="form">
+          <fieldset><legend>Movements</legend>
+            <label class="chk"><input type="checkbox" id="jpe-rotL"> Rotation left</label>
+            <label class="chk"><input type="checkbox" id="jpe-rotR"> Rotation right</label>
+            <label class="chk"><input type="checkbox" id="jpe-flex"> Flexion</label>
+            <label class="chk"><input type="checkbox" id="jpe-ext"> Extension</label>
+          </fieldset>
+          <label>Trials per movement<select id="jpe-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
+          <label>Order<select id="jpe-order"><option value="blocked">Blocked by movement</option><option value="random">Randomised</option></select></label>
+          <label>Mode<select id="jpe-mode"><option value="test">Test (no feedback)</option><option value="train">Training (feedback after each trial)</option></select></label>
+          <label>Minimum excursion<select id="jpe-thr"><option value="20">20° rotation / 12° flex-ext</option><option value="30">30° rotation / 18° flex-ext</option><option value="40">40° rotation / 24° flex-ext</option></select></label>
+          <label>Reference<select id="jpe-rezero"><option value="on">Start position of each trial</option><option value="off">Calibrated neutral only</option></select></label>
+          <label>Excursion tick<select id="jpe-tick"><option value="on">Tick when far enough</option><option value="off">Off</option></select></label>
+        </div>
+        <p class="hint">Space bar marks the return position manually (for a clinician). Otherwise it is recorded automatically once the head is still.</p>
+        <button class="primary go" data-ex="jpe">Start JPE</button>
+      </article>
+    </div>
+
+    <details class="card settings">
+      <summary>Tracking and sound settings</summary>
+      <div class="form">
+        <label>Input<select id="src"><option value="camera">Camera (nose / head pose)</option><option value="mouse">Mouse demo (no camera)</option></select></label>
+        <label>Smoothing<select id="smooth"><option value="low">Low (fastest)</option><option value="med">Medium</option><option value="high">High (steadiest)</option></select></label>
+        <label>Voice cues<select id="voice"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label>Full screen during exercise<select id="fs"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label>Invert horizontal<select id="invX"><option value="off">No</option><option value="on">Yes</option></select></label>
+        <label>Invert vertical<select id="invY"><option value="off">No</option><option value="on">Yes</option></select></label>
+      </div>
+    </details>
+  </section>
+
+  <section id="history" class="wrap">
+    <div class="row between">
+      <h2>History</h2>
+      <div class="btns"><button id="csv-all" class="ghost">Download all as CSV</button><button id="clear-all" class="ghost">Clear history</button></div>
+    </div>
+    <div class="scroll"><table class="stack" id="hist"><thead><tr><th>Date</th><th>Exercise</th><th>Result</th><th></th></tr></thead><tbody></tbody></table></div>
+    <p id="hist-empty" class="hint">No sessions yet. Results are saved in this browser only.</p>
+  </section>
+
+  <section id="notes" class="wrap notes">
+    <h2>How the measures work</h2>
+    <div class="cols">
+      <div>
+        <h3>Tracking</h3>
+        <p>A face landmark model runs locally in the browser; no video leaves the device. Head orientation comes from the face's 3D transform, and the laser is the direction the nose points, relative to the neutral calibration. Readings are in degrees of head rotation, independent of how far you sit from the screen.</p>
+        <p>Face tracking becomes unreliable beyond roughly 50 to 60° of rotation. JPE needs only the return position, which is near neutral, so excursions of 30 to 45° are enough.</p>
+      </div>
+      <div>
+        <h3>JPE scores</h3>
+        <p><b>Absolute error (AE)</b>: mean distance between start and return position, combining horizontal and vertical components. <b>Constant error (CE)</b>: signed error along the movement axis; positive means overshoot past the start, negative means undershoot. <b>Variable error (VE)</b>: standard deviation of the signed error.</p>
+        <p>Mean errors above 4.5° are commonly treated as above normal (Revel et al. 1991; Treleaven et al. 2003). That cut-off comes from laser-and-target methods; this camera method has not been validated against them.</p>
+      </div>
+      <div>
+        <h3>Target finding scores</h3>
+        <p><b>Reaction time</b>: target onset to 2° of movement. <b>Time to target</b>: onset to the entry that led to a successful hold. <b>Efficiency</b>: straight-line distance divided by the path travelled. <b>Overshoots</b>: extra entries into the target before the hold succeeded.</p>
+        <p class="hint">For education and exercise only. Not a medical device and not a diagnosis.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<section id="results" class="wrap" hidden>
+  <p><button id="res-back" class="ghost">Back to exercises</button></p>
+  <h1 id="res-title"></h1>
+  <p id="res-sub" class="sub"></p>
+  <div id="res-figs" class="figs"></div>
+  <canvas id="res-plot"></canvas>
+  <div class="scroll"><table class="stack" id="res-table"></table></div>
+  <div class="btns"><button id="res-csv" class="primary">Download CSV</button><button id="res-copy" class="ghost">Copy summary</button></div>
+</section>
+
+<div id="stage" hidden>
+  <canvas id="stage-c"></canvas>
+  <div class="hud">
+    <span id="hud-title"></span><span id="hud-prog"></span>
+    <button id="hud-stop">Stop (Esc)</button>
+  </div>
+  <div id="hud-msg"></div>
+  <div id="hud-warn"></div>
+  <canvas id="thumb" width="192" height="144"></canvas>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
