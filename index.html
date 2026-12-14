@@ -59,7 +59,7 @@
 
       <article class="card">
         <h3>Head repositioning</h3>
-        <p>With eyes closed, turn your head away and bring it back to where you started. Voice cues guide each repetition, and the app shows how close you came, in degrees.</p>
+        <p>With eyes closed, turn your head away and bring it back to where you started. Voice cues guide each repetition, including when to bring your head back, and the app shows how close you came, in degrees.</p>
         <div class="form">
           <fieldset><legend>Movements</legend>
             <label class="chk"><input type="checkbox" id="jpe-rotL"> Rotation left</label>
@@ -70,9 +70,9 @@
           <label>Repetitions per movement<select id="jpe-n"><option>3</option><option>5</option><option>6</option><option>10</option></select></label>
           <label>Order<select id="jpe-order"><option value="blocked">Blocked by movement</option><option value="random">Randomized</option></select></label>
           <label>Mode<select id="jpe-mode"><option value="test">Challenge (no feedback)</option><option value="train">Practice (feedback after each repetition)</option></select></label>
-          <label>Minimum excursion<select id="jpe-thr"><option value="20">20° rotation / 12° flex-ext</option><option value="30">30° rotation / 18° flex-ext</option><option value="40">40° rotation / 24° flex-ext</option></select></label>
+          <label>Turn distance before cue<select id="jpe-thr"><option value="20">20° rotation / 12° flex-ext</option><option value="30">30° rotation / 18° flex-ext</option><option value="40">40° rotation / 24° flex-ext</option></select></label>
           <label>Return to<select id="jpe-rezero"><option value="on">Start of each repetition</option><option value="off">Calibrated neutral only</option></select></label>
-          <label>Excursion tick<select id="jpe-tick"><option value="on">Tick when far enough</option><option value="off">Off</option></select></label>
+          <label>Return cue<select id="jpe-tick"><option value="on">Voice and chime</option><option value="off">Chime only</option></select></label>
         </div>
         <p class="hint">Your finishing position is recorded once you hold still. A helper can also press the space bar to record it.</p>
         <button class="primary go" data-ex="jpe">Start head repositioning</button>

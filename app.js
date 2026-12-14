@@ -315,7 +315,7 @@ class JPE {
     this.cur = { dir, ref: null, peak: 0, reached: false, t0: now, attempts: (this.redo ? this.cur.attempts + 1 : 1) };
     this.redo = false;
     this.phase = 'ready'; this.still = null;
-    say(first || this.train ? 'Close your eyes and hold your head in its neutral position.' : 'Hold still.');
+    say(first || this.train ? 'Close your eyes and hold your head in its neutral position.' : 'Keep your eyes closed and hold still.');
   }
   exc(P) { const d = DIRS[this.cur.dir], v = d.axis === 'y' ? P.yaw - this.cur.ref.y : P.pitch - this.cur.ref.p; return v * d.sign; }
   update(now, P) {
@@ -334,7 +334,11 @@ class JPE {
     if (this.phase === 'out' || this.phase === 'back') {
       if (P.ok) c.peak = Math.max(c.peak, this.exc(P));
       else if (c.peak >= this.thr(c.dir) * 0.6) c.peak = Math.max(c.peak, this.thr(c.dir)); // face lost far out
-      if (!c.reached && c.peak >= this.thr(c.dir)) { c.reached = true; if (this.tick) beep(1320, 0.05, 0.08); }
+      if (!c.reached && c.peak >= this.thr(c.dir)) {
+        // far enough: tell the person (eyes closed) to come back. Falling two-note chime always, voice unless set to tone only.
+        c.reached = true; beep(660, 0.12); setTimeout(() => beep(494, 0.2), 160);
+        if (this.tick) setTimeout(() => say('Now bring your head back to the start.'), 250);
+      }
       if (this.phase === 'out' && c.reached) this.phase = 'back';
       if (this.phase === 'out' && now - c.tOut > 15000) {
         say('Not far enough. Let\'s repeat that one.'); this.redo = true; this.k--; this.phase = 'gap'; this.until = now + 2500; return;
@@ -372,7 +376,7 @@ class JPE {
   msg() {
     const c = this.cur; if (!c) return '';
     if (this.phase === 'ready') return 'Eyes closed, hold neutral<small>the cue sounds when you are still</small>';
-    if (this.phase === 'out') return DIRS[c.dir].show + '<small>about halfway, then come back</small>';
+    if (this.phase === 'out') return DIRS[c.dir].show + '<small>keep going until the cue tells you to come back</small>';
     if (this.phase === 'back') return 'Return to the start<small>stay still when you think you are there</small>';
     if (this.phase === 'feedback') return `${f1(this.last.error_deg)}° error<small>${this.last.signed_deg > 0 ? 'overshoot' : 'undershoot'} ${f1(Math.abs(this.last.signed_deg))}° along the movement</small>`;
     return '';
