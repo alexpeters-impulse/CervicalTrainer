@@ -22,7 +22,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .hint{color:var(--mute);font-size:14px}
 .top{background:var(--band);color:var(--bandInk)}
 .top .row{min-height:60px;justify-content:space-between}
-.brand{font-size:19px;text-decoration:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.brand b{font-weight:800}.brand span{font-weight:500;opacity:.8;font-size:16px}
+.brand{font-size:19px;text-decoration:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.brand img{width:52px;height:52px;flex:none;margin-block:4px}
+.foot-brand{display:flex;align-items:center;gap:10px;text-decoration:none}.foot-brand:hover{text-decoration:underline}.foot-brand img{width:32px;height:32px;flex:none}.brand b{font-weight:800}.brand span{font-weight:500;opacity:.8;font-size:16px}
 .embed .top{display:none}
 .foot{border-top:1px solid var(--line);padding:22px 0;font-size:14px;color:var(--mute)}
 nav{display:flex;gap:18px}nav a{text-decoration:none;opacity:.85}nav a:hover{opacity:1}
