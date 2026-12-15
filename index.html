@@ -13,7 +13,7 @@
 <header class="top">
   <div class="wrap row">
     <a class="brand" href="https://impulseptwny.com" target="_blank" rel="noopener" title="Impulse Physical Therapy website (opens in a new tab)"><img src="img/logo-128.png" alt="Impulse Physical Therapy" width="52" height="52"><b>Impulse PT</b><span>Neck sensorimotor trainer</span></a>
-    <nav><a href="#exercises">Exercises</a><a href="#history">History</a><a href="#notes">About</a></nav>
+    <nav><a href="#exercises">Exercises</a><a href="#games">Games</a><a href="#history">History</a><a href="#notes">About</a></nav>
   </div>
 </header>
 
@@ -123,6 +123,47 @@
         <label>Invert vertical<select id="invY"><option value="off">No</option><option value="on">Yes</option></select></label>
       </div>
     </details>
+  </section>
+
+  <section id="games" class="wrap">
+    <h2>Games</h2>
+    <div class="cards">
+      <article class="card">
+        <h3>Bubble pop</h3>
+        <p>Bubbles float up the screen. Hold the pointer on each one to pop it. Gold bubbles score triple, quick pops build a combo, and the bubbles come faster every level. On medium and hard, steer clear of the dark ones.</p>
+        <div class="form">
+          <label>Difficulty<select id="bp-diff"><option value="easy">Easy</option><option value="med">Medium</option><option value="hard">Hard</option></select></label>
+          <label>Length<select id="bp-dur"><option value="60">1 minute</option><option value="90">1.5 minutes</option><option value="120">2 minutes</option></select></label>
+          <label>Play area<select id="bp-range"><option value="20">Small (±20°)</option><option value="30">Large (±30°)</option></select></label>
+        </div>
+        <p class="best" id="best-bp"></p>
+        <button class="primary go" data-ex="bp">Play bubble pop</button>
+      </article>
+
+      <article class="card">
+        <h3>Glider</h3>
+        <p>Steer a paper glider through rings flying toward you. Aim for the center of each ring for a bullseye, and keep a streak going for bonus points. Harder levels add sudden turns and drop the aiming guide.</p>
+        <div class="form">
+          <label>Difficulty<select id="gl-diff"><option value="easy">Easy</option><option value="med">Medium</option><option value="hard">Hard</option></select></label>
+          <label>Length<select id="gl-dur"><option value="60">1 minute</option><option value="90">1.5 minutes</option><option value="120">2 minutes</option></select></label>
+        </div>
+        <p class="best" id="best-gl"></p>
+        <button class="primary go" data-ex="gl">Play glider</button>
+      </article>
+
+      <article class="card">
+        <h3>Letter spotter</h3>
+        <p>Keep your eyes on the center dot while moving your head in time with a beat. When the letter E flashes, press the arrow key for the way its arms point. Right answers shrink the letter, and every four in a row speeds up the beat.</p>
+        <div class="form">
+          <label>Head movement<select id="ls-dir"><option value="horizontal">Side to side</option><option value="vertical">Up and down</option></select></label>
+          <label>Starting beat<select id="ls-bpm"><option value="60">60 per minute</option><option value="80">80 per minute</option><option value="100">100 per minute</option></select></label>
+          <label>Length<select id="ls-dur"><option value="60">1 minute</option><option value="90">1.5 minutes</option><option value="120">2 minutes</option></select></label>
+        </div>
+        <p class="hint">Needs a keyboard: arrow keys or W, A, S, D. Mild dizziness during this exercise is common; stop if it is strong or lingers after you finish.</p>
+        <p class="best" id="best-ls"></p>
+        <button class="primary go" data-ex="ls">Play letter spotter</button>
+      </article>
+    </div>
   </section>
 
   <section id="history" class="wrap">

@@ -49,6 +49,8 @@ legend{font-size:14px;font-weight:600;color:var(--mute);padding:0 4px}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-weight:500;font-size:16px;min-height:40px}
 .chk input{width:20px;height:20px;accent-color:var(--acc)}
 .go{align-self:flex-start;margin-top:auto}
+.best{font-weight:700;color:var(--ink)}.best+.go{margin-top:0}
+.card .best{margin-top:auto}
 .settings{margin-top:20px}.settings summary{font-weight:700;cursor:pointer;min-height:32px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -78,3 +80,4 @@ td button{min-height:36px;padding:0 12px;font-size:14px}
 @media(max-width:800px){.hero-grid{grid-template-columns:minmax(0,1fr)}nav{gap:12px;font-size:15px}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#games .cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}

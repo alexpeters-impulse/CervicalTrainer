@@ -14,6 +14,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 
 // session state: on = exercise running, loading = exercise screen open while the camera/tracker starts
 const ST = { on: false, loading: false, ex: null, phase: 'calib', still: null };
+if (location.search.includes('debug')) window.__st = ST; // lets automated tests read game state
 
 /* ---------- settings ---------- */
 const store = {
@@ -27,7 +28,8 @@ const DEF = {
   'jpe-rotL': true, 'jpe-rotR': true, 'jpe-flex': false, 'jpe-ext': false,
   'mt-pattern': 'all', 'mt-speed': '7', 'mt-dur': '30', 'mt-range': '30',
   'rl-amp': '30', 'rl-n': '5', 'rl-order': 'blocked', 'rl-mode': 'test',
-  'rl-rotL': true, 'rl-rotR': true, 'rl-flex': false, 'rl-ext': false
+  'rl-rotL': true, 'rl-rotR': true, 'rl-flex': false, 'rl-ext': false,
+  'bp-diff': 'med', 'bp-dur': '60', 'bp-range': '20', 'gl-diff': 'easy', 'gl-dur': '60', 'ls-dir': 'horizontal', 'ls-bpm': '60', 'ls-dur': '60'
 };
 const S = { ...DEF, ...store.get('jpe.settings', {}) };
 // movement tracking speeds were lowered: carry a saved Slow/Medium/Fast choice over to the new values
@@ -646,6 +648,306 @@ class Relocation {
   }
 }
 
+/* ---------- games ---------- */
+// floating "+10" texts and pop rings, positioned in degrees
+function drawFx(x, fx, now, X, Y) {
+  for (const f of fx) {
+    const a = (now - f.t) / 700; if (a > 1) continue;
+    x.globalAlpha = 1 - a;
+    if (f.text) { x.fillStyle = f.c; x.font = '800 22px Figtree,sans-serif'; x.textAlign = 'center'; x.fillText(f.text, X(f.y), Y(f.p) - a * 40); }
+    else ring(x, X(f.y), Y(f.p), f.r + a * 30, f.c, 3);
+  }
+  x.globalAlpha = 1;
+}
+function endChime() { beep(660, 0.15); setTimeout(() => beep(990, 0.25), 180); }
+
+const BP_D = { easy: { v: 3, every: 1500, r: 4.5, bomb: 0 }, med: { v: 4.5, every: 1100, r: 4, bomb: 0.08 }, hard: { v: 6, every: 800, r: 3.2, bomb: 0.12 } };
+class BubblePop {
+  constructor() {
+    this.kind = 'bp'; this.name = 'Bubble pop'; this.game = true;
+    this.d = BP_D[S['bp-diff']] || BP_D.med; this.yR = +S['bp-range']; this.pR = Math.round(this.yR * 0.6);
+    this.dur = +S['bp-dur'] * 1000; this.dwell = 300; this.g = 10;
+    this.settings = { difficulty: S['bp-diff'], duration: this.dur / 1000, range: this.yR };
+    Object.assign(this, { trials: [], b: [], fx: [], score: 0, combo: 0, bestCombo: 0, lastPop: -1e9, level: 1, done: false, phase: 'play' });
+  }
+  gain(W, H) { return Math.min((W / 2 - 30) / (this.yR + 6), (H / 2 - 50) / (this.pR + 8)); }
+  start(now) {
+    this.t0 = this.last = now; this.nextAt = now + 500;
+    say('Pop the bubbles by holding the pointer on them. Gold ones are worth more.' + (this.d.bomb ? ' Avoid the dark ones.' : ''));
+  }
+  mult() { return Math.min(5, 1 + Math.floor((this.combo - 1) / 3)); }
+  log(b, result, now) { this.trials.push({ trial: this.trials.length + 1, type: b.type, result, time_ms: Math.round(now - b.born), target_yaw: r1(b.cx), target_pitch: r1(b.p) }); }
+  update(now, P) {
+    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    this.fx = this.fx.filter(f => now - f.t < 700);
+    if (this.phase === 'end') { if (now > this.until) this.done = true; return; }
+    const el = now - this.t0;
+    this.level = 1 + Math.floor(el / 20000);
+    if (el >= this.dur) { this.phase = 'end'; this.until = now + 2500; endChime(); say(`Time! ${this.score} points.`); return; }
+    if (now >= this.nextAt) { this.spawn(now); this.nextAt = now + Math.max(350, this.d.every * 0.88 ** (this.level - 1)) * (0.7 + Math.random() * 0.6); }
+    for (const b of this.b) {
+      b.p += b.v * dt; b.cx = b.x + Math.sin(b.ph + (now - b.born) / 700) * 1.2;
+      if (!P.ok) { b.in = null; continue; }
+      if (Math.hypot(P.yaw - b.cx, P.pitch - b.p) <= b.r) { b.in ??= now; if (now - b.in >= this.dwell && !b.gone) this.pop(b, now); }
+      else b.in = null;
+    }
+    for (const b of this.b) if (!b.gone && b.p - b.r > this.pR + 6) {
+      b.gone = true;
+      if (b.type === 'bomb') this.log(b, 'avoided', now); else { this.log(b, 'missed', now); this.combo = 0; }
+    }
+    this.b = this.b.filter(b => !b.gone);
+  }
+  spawn(now) {
+    const r = Math.random(), bomb = this.d.bomb * (this.level > 1 ? 1 : 0.5);
+    const type = r < bomb ? 'bomb' : r < bomb + 0.12 ? 'gold' : 'normal';
+    const rad = this.d.r * (type === 'gold' ? 0.75 : 1) * (0.9 + Math.random() * 0.25);
+    const x = (Math.random() * 2 - 1) * (this.yR - rad);
+    this.b.push({
+      type, x, cx: x, p: -this.pR - rad - 3, r: rad, born: now, ph: Math.random() * 6.3, in: null,
+      v: this.d.v * (1 + 0.12 * (this.level - 1)) * (type === 'gold' ? 1.3 : 1) * (0.85 + Math.random() * 0.3)
+    });
+  }
+  pop(b, now) {
+    b.gone = true;
+    if (b.type === 'bomb') {
+      this.score = Math.max(0, this.score - 20); this.combo = 0; beep(150, 0.35, 0.25);
+      this.fx.push({ y: b.cx, p: b.p, t: now, text: '−20', c: ACC }); this.log(b, 'bomb', now); return;
+    }
+    this.combo = now - this.lastPop < 2500 ? this.combo + 1 : 1; this.lastPop = now; this.bestCombo = Math.max(this.bestCombo, this.combo);
+    const gold = b.type === 'gold', pts = (gold ? 30 : 10) * this.mult();
+    this.score += pts; beep(Math.min(1400, 520 + this.combo * 45), 0.09);
+    this.fx.push({ y: b.cx, p: b.p, t: now, r: b.r * this.g, c: gold ? '#ffd24a' : '#bfe9ff' }, { y: b.cx, p: b.p, t: now, text: '+' + pts, c: gold ? '#ffd24a' : '#ffffff' });
+    this.log(b, 'popped', now);
+  }
+  hud() {
+    const left = Math.max(0, Math.ceil((this.dur - (performance.now() - this.t0)) / 1000));
+    return `Score ${this.score}${this.combo > 3 ? ` · combo ×${this.mult()}` : ''} · Level ${this.level} · ${left} s`;
+  }
+  msg() {
+    if (this.phase === 'end') return `Time! ${this.score} points`;
+    return performance.now() - this.t0 < 2500 ? 'Pop the bubbles!' : '';
+  }
+  draw(x, W, H, g, now) {
+    this.g = g;
+    const cx = W / 2, cy = H / 2, X = y => cx + y * g, Y = p => cy - p * g;
+    for (const b of this.b) {
+      const bx = X(b.cx), by = Y(b.p), r = b.r * g;
+      if (b.type === 'bomb') {
+        x.fillStyle = '#1d2426'; x.beginPath(); x.arc(bx, by, r, 0, 7); x.fill(); ring(x, bx, by, r, ACC, 2);
+        x.strokeStyle = '#c9b48a'; x.lineWidth = 3; x.beginPath(); x.moveTo(bx + r * 0.5, by - r * 0.8); x.quadraticCurveTo(bx + r * 0.9, by - r * 1.3, bx + r * 1.1, by - r * 1.2); x.stroke();
+        x.fillStyle = (now / 120 | 0) % 2 ? '#ffd24a' : ACC; x.beginPath(); x.arc(bx + r * 1.1, by - r * 1.2, 4, 0, 7); x.fill();
+      } else {
+        const gold = b.type === 'gold';
+        x.fillStyle = gold ? 'rgba(255,200,60,.35)' : 'rgba(120,200,255,.18)'; x.beginPath(); x.arc(bx, by, r, 0, 7); x.fill();
+        ring(x, bx, by, r, gold ? '#ffd24a' : 'rgba(190,235,255,.9)', 2);
+        x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.ellipse(bx - r * 0.35, by - r * 0.4, r * 0.22, r * 0.12, -0.6, 0, 7); x.fill();
+      }
+      if (b.in) arc(x, bx, by, r + 6, (now - b.in) / this.dwell, CUR);
+    }
+    drawFx(x, this.fx, now, X, Y);
+    if (T.ok && this.phase !== 'end') dot(x, X(T.yaw), Y(T.pitch));
+  }
+  summary() {
+    const t = this.trials, popped = t.filter(r => r.result === 'popped'), missed = t.filter(r => r.result === 'missed').length;
+    return {
+      score: this.score, popped: popped.length, missed, bombs: t.filter(r => r.result === 'bomb').length, combo: this.bestCombo, level: this.level,
+      acc: popped.length + missed ? 100 * popped.length / (popped.length + missed) : NaN, popMs: median(popped.map(r => r.time_ms))
+    };
+  }
+}
+
+const GL_D = {
+  easy: { r: 5.5, gap: 1700, amp: 0.5, sharp: 0, travel: 3200, hint: true },
+  med: { r: 4.5, gap: 1350, amp: 0.75, sharp: 0.12, travel: 2800, hint: true },
+  hard: { r: 3.5, gap: 1050, amp: 0.9, sharp: 0.25, travel: 2400, hint: false }
+};
+class Glider {
+  constructor() {
+    this.kind = 'gl'; this.name = 'Glider'; this.game = true;
+    this.d = GL_D[S['gl-diff']] || GL_D.easy; this.yR = 25; this.pR = 15; this.dur = +S['gl-dur'] * 1000;
+    this.settings = { difficulty: S['gl-diff'], duration: this.dur / 1000 };
+    this.ph = [0, 0, 0, 0].map(() => Math.random() * 6.3); this.jog = 0;
+    Object.assign(this, { trials: [], rings: [], fx: [], clouds: [], score: 0, streak: 0, bestStreak: 0, hit: 0, done: false, phase: 'play', px: 0, pp: 0, bank: 0 });
+    for (let i = 0; i < 40; i++) this.clouds.push(this.cloud(Math.random()));
+  }
+  cloud(z) { return { x: (Math.random() * 2 - 1) * 80, y: (Math.random() * 2 - 1) * 50, z, s: 0.6 + Math.random() }; }
+  gain(W, H) { return Math.min((W / 2 - 40) / (this.yR + 6), (H / 2 - 60) / (this.pR + 6)); }
+  // smooth flight path in degrees; u in seconds
+  pathAt(u) {
+    const a = this.d.amp, [p1, p2, p3, p4] = this.ph;
+    return { y: this.yR * a * (0.65 * Math.sin(0.35 * u + p1) + 0.35 * Math.sin(0.8 * u + p2)), p: this.pR * a * (0.6 * Math.sin(0.45 * u + p3) + 0.4 * Math.sin(0.95 * u + p4)) };
+  }
+  start(now) { this.t0 = this.last = now; this.nextAt = now + 600; say('Steer the glider through the rings.'); }
+  update(now, P) {
+    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; const el = now - this.t0;
+    this.fx = this.fx.filter(f => now - f.t < 700);
+    if (P.ok) {
+      const vy = (P.yaw - this.px) / Math.max(dt, 1e-3);
+      this.bank += (Math.max(-1, Math.min(1, vy / 30)) - this.bank) * Math.min(1, dt * 6);
+      this.px = P.yaw; this.pp = P.pitch;
+    }
+    for (const c of this.clouds) { c.z -= dt / (this.d.travel / 1000) * 0.8; if (c.z <= 0.02) Object.assign(c, this.cloud(1)); }
+    if (this.phase === 'end') { if (now > this.until) this.done = true; return; }
+    if (el < this.dur && now >= this.nextAt) {
+      const c = this.pathAt((el + this.d.travel) / 1000);
+      if (Math.random() < this.d.sharp) this.jog = this.jog ? 0 : (Math.random() < 0.5 ? -1 : 1) * this.yR * 0.35;
+      c.y = Math.max(-this.yR, Math.min(this.yR, c.y + this.jog));
+      this.rings.push({ y: c.y, p: c.p, born: now, z: 1, done: false });
+      this.nextAt = now + this.d.gap;
+    }
+    for (const r of this.rings) { r.z = 1 - (now - r.born) / this.d.travel; if (!r.done && r.z <= 0) this.judge(r, now); }
+    this.rings = this.rings.filter(r => r.z > -0.25);
+    if (el >= this.dur && !this.rings.some(r => !r.done)) {
+      this.phase = 'end'; this.until = now + 2500; endChime(); say(`Landed! ${this.hit} of ${this.trials.length} rings.`);
+    }
+  }
+  judge(r, now) {
+    r.done = true;
+    const err = Math.hypot(this.px - r.y, this.pp - r.p), hit = err <= this.d.r, bull = err <= this.d.r * 0.4; r.hit = hit;
+    if (hit) {
+      this.hit++; this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak);
+      const pts = (10 + (bull ? 5 : 0)) * Math.min(5, 1 + Math.floor((this.streak - 1) / 4));
+      this.score += pts; beep(Math.min(1400, 600 + this.streak * 40), 0.1);
+      this.fx.push({ y: r.y, p: r.p, t: now, text: '+' + pts + (bull ? ' bullseye' : ''), c: '#ffffff' });
+    } else { this.streak = 0; beep(200, 0.2, 0.15); this.fx.push({ y: r.y, p: r.p, t: now, text: 'miss', c: ACC }); }
+    this.trials.push({ trial: this.trials.length + 1, target_yaw: r1(r.y), target_pitch: r1(r.p), end_yaw: r1(this.px), end_pitch: r1(this.pp), error_deg: +err.toFixed(2), hit });
+  }
+  hud() {
+    const left = Math.max(0, Math.ceil((this.dur - (performance.now() - this.t0)) / 1000));
+    return `Score ${this.score} · Rings ${this.hit}/${this.trials.length}${this.streak > 2 ? ` · streak ${this.streak}` : ''} · ${left} s`;
+  }
+  msg() {
+    if (this.phase === 'end') return `Landed! ${this.score} points`;
+    return performance.now() - this.t0 < 2500 ? 'Fly through the rings' : '';
+  }
+  draw(x, W, H, g, now) {
+    const cx = W / 2, cy = H / 2, X = y => cx + y * g, Y = p => cy - p * g, f = z => 1 / (1 + 4 * Math.max(z, -0.2));
+    const sky = x.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#123a5a'); sky.addColorStop(1, '#0b1517');
+    x.fillStyle = sky; x.fillRect(0, 0, W, H);
+    for (const c of this.clouds) {
+      const k = f(c.z); x.fillStyle = `rgba(255,255,255,${0.04 + 0.1 * (1 - c.z)})`;
+      x.beginPath(); x.arc(cx + c.x * g * k * 0.5, cy - c.y * g * k * 0.5, c.s * 14 * k, 0, 7); x.fill();
+    }
+    const next = this.rings.filter(r => !r.done).sort((a, b) => a.z - b.z)[0];
+    if (next && this.d.hint) ring(x, X(next.y), Y(next.p), this.d.r * g, 'rgba(255,90,60,.3)', 1.5);
+    for (const r of [...this.rings].sort((a, b) => b.z - a.z)) {
+      const k = f(r.z), col = r.done ? (r.hit ? TEAL : ACC) : r === next ? ACC : 'rgba(255,255,255,.55)';
+      x.globalAlpha = r.done ? Math.max(0, 1 + r.z * 4) : Math.min(1, (1 - r.z) * 2 + 0.2);
+      ring(x, cx + r.y * g * k, cy - r.p * g * k, this.d.r * g * k, col, Math.max(2, 7 * k));
+      x.globalAlpha = 1;
+    }
+    drawFx(x, this.fx, now, X, Y);
+    // paper glider seen from behind, banking with sideways movement
+    x.save(); x.translate(X(this.px), Y(this.pp)); x.rotate(this.bank * 0.5);
+    x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(0, -14); x.lineTo(26, 10); x.lineTo(0, 4); x.lineTo(-26, 10); x.closePath(); x.fill();
+    x.fillStyle = '#bfe9ff'; x.beginPath(); x.moveTo(0, -14); x.lineTo(0, 4); x.lineTo(-26, 10); x.closePath(); x.fill();
+    x.restore();
+  }
+  summary() {
+    const t = this.trials;
+    return { score: this.score, hit: this.hit, total: t.length, acc: t.length ? 100 * this.hit / t.length : NaN, err: mean(t.map(r => r.error_deg)), streak: this.bestStreak };
+  }
+}
+
+const SIZES = [80, 66, 54, 44, 36, 30, 25, 21, 18, 15];
+// tumbling E: arms point right at rotation 0
+function drawE(x, cx, cy, s, ori) {
+  const u = s / 5; x.save(); x.translate(cx, cy); x.rotate({ right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[ori]);
+  x.fillStyle = '#ffffff'; x.fillRect(-s / 2, -s / 2, u, s);
+  for (const k of [0, 2, 4]) x.fillRect(-s / 2, -s / 2 + k * u, s, u);
+  x.restore();
+}
+class LetterSpotter {
+  constructor() {
+    this.kind = 'ls'; this.name = 'Letter spotter'; this.game = true;
+    this.axis = S['ls-dir'] === 'vertical' ? 'p' : 'y'; this.bpm = +S['ls-bpm']; this.dur = +S['ls-dur'] * 1000;
+    this.amp = this.axis === 'y' ? 15 : 10; this.si = 2; this.flashMs = 300;
+    this.settings = { direction: this.axis === 'y' ? 'side to side' : 'up and down', startBpm: this.bpm, duration: this.dur / 1000 };
+    Object.assign(this, { trials: [], score: 0, streak: 0, bestStreak: 0, maxBpm: this.bpm, done: false, phase: 'lead', beat: 0, pulse: 0, tr: [], p2p: 0, ori: null });
+  }
+  gain(W, H) { return Math.min(W, H) / 2 / 40; }
+  start(now) {
+    this.t0 = now; this.nextBeat = now + 600; this.until = now + 9000;
+    say(`Keep your eyes on the dot and ${this.axis === 'y' ? 'turn your head side to side' : 'nod your head up and down'} with the beat. When the E flashes, press the arrow key for the way its arms point.`);
+  }
+  update(now, P) {
+    if (now >= this.nextBeat && this.phase !== 'end') {
+      this.beat++; this.pulse = now; beep(this.beat % 2 ? 880 : 660, 0.04, 0.12);
+      this.nextBeat += 60000 / this.bpm; if (this.nextBeat < now) this.nextBeat = now + 60000 / this.bpm;
+    }
+    // head swing size over the last two beats
+    if (P.ok) { this.tr.push([now, this.axis === 'y' ? P.yaw : P.pitch]); }
+    this.tr = this.tr.filter(s => now - s[0] < 2 * 60000 / this.bpm);
+    const v = this.tr.map(s => s[1]); this.p2p = v.length > 5 ? Math.max(...v) - Math.min(...v) : 0;
+    const el = now - this.t0;
+    if (this.phase === 'lead') { if (now > this.until) { this.phase = 'move'; this.flashAt = now + 1500; } return; }
+    if (this.phase === 'end') { if (now > this.endAt) this.done = true; return; }
+    if (this.phase === 'move') {
+      if (el >= this.dur) { this.phase = 'end'; this.endAt = now + 2500; endChime(); say(`Done. ${this.trials.filter(t => t.correct).length} right.`); return; }
+      if (now >= this.flashAt) {
+        const expected = 2 * this.amp * this.bpm / 60;
+        if (P.ok && P.speed >= Math.max(12, 0.4 * expected)) {
+          this.ori = ['up', 'down', 'left', 'right'].filter(o => o !== this.ori)[Math.floor(Math.random() * 3)];
+          this.fStart = now; this.fSpeed = P.speed; this.phase = 'flash';
+        } else if (now - this.flashAt > 4000 && !this.nagged) { this.nagged = true; say('Keep moving with the beat.'); }
+      }
+      return;
+    }
+    if (this.phase === 'flash' && now - this.fStart >= this.flashMs) this.phase = 'answer';
+    if ((this.phase === 'flash' || this.phase === 'answer') && now - this.fStart > 3000 + this.flashMs) this.answer(null, now);
+    if (this.phase === 'fb' && now > this.fbUntil) { this.phase = 'move'; this.flashAt = now + 1800 + Math.random() * 1700; this.nagged = false; }
+  }
+  key(dir, now) { if (this.phase === 'flash' || this.phase === 'answer') this.answer(dir, now); }
+  answer(dir, now) {
+    const ok = dir === this.ori;
+    this.trials.push({ trial: this.trials.length + 1, orientation: this.ori, answer: dir || 'none', correct: ok, bpm: this.bpm, size_px: SIZES[this.si], head_speed: r1(this.fSpeed), response_ms: dir ? Math.round(now - this.fStart) : null });
+    if (ok) {
+      this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak);
+      this.score += 10 + Math.round((this.bpm - 60) / 4) + this.si * 2;
+      beep(990, 0.08); setTimeout(() => beep(1320, 0.1), 90);
+      this.si = Math.min(SIZES.length - 1, this.si + 1);
+      if (this.streak % 4 === 0 && this.bpm < 140) { this.bpm += 10; this.maxBpm = Math.max(this.maxBpm, this.bpm); this.fbText = 'Faster!'; }
+      else this.fbText = 'Right!';
+    } else {
+      this.streak = 0; this.si = Math.max(0, this.si - 1); beep(180, 0.25, 0.15);
+      this.fbText = dir ? `It pointed ${this.ori}` : 'Too slow';
+    }
+    this.lastOk = ok; this.phase = 'fb'; this.fbUntil = now + 900;
+  }
+  hud() {
+    const left = Math.max(0, Math.ceil((this.dur - (performance.now() - this.t0)) / 1000));
+    return `${this.bpm} beats/min · Score ${this.score}${this.streak > 1 ? ` · streak ${this.streak}` : ''} · ${this.phase === 'lead' ? '' : left + ' s'}`;
+  }
+  msg() {
+    const verb = this.axis === 'y' ? 'Turn' : 'Nod';
+    if (this.phase === 'lead') return `Eyes on the dot, ${verb.toLowerCase()} with the beat<small>when the E flashes, press the arrow key for the way its arms point</small>`;
+    if (this.phase === 'end') return `Done! ${this.score} points`;
+    if (this.phase === 'answer') return 'Which way did it point?<small>← ↑ → ↓</small>';
+    if (this.phase === 'fb') return this.fbText;
+    if (this.phase === 'move' && this.p2p > 0 && this.p2p < 1.2 * this.amp) return `${verb} a little further`;
+    if (this.phase === 'move' && this.p2p > 3.2 * this.amp) return 'Smaller movements';
+    return '';
+  }
+  draw(x, W, H, g, now) {
+    const cx = W / 2, cy = H / 2, pa = (now - this.pulse) / 250;
+    if (pa < 1) ring(x, cx, cy, 10 + pa * 30, `rgba(255,255,255,${0.5 * (1 - pa)})`, 2);
+    if (this.phase === 'flash') drawE(x, cx, cy, SIZES[this.si], this.ori);
+    else { x.fillStyle = this.phase === 'fb' ? (this.lastOk ? TEAL : ACC) : '#ffffff'; x.beginPath(); x.arc(cx, cy, 6, 0, 7); x.fill(); }
+    // head position meter at the edge of vision, with the target swing marked
+    const horiz = this.axis === 'y', len = Math.min(horiz ? W * 0.5 : H * 0.5, 420), s = len / 2 / (this.amp * 1.6);
+    const mx = horiz ? cx : W - 50, my = horiz ? H - 60 : cy, val = horiz ? T.yaw : -T.pitch;
+    const at = d => horiz ? [mx + d * s, my] : [mx, my + d * s];
+    x.fillStyle = '#ffffff14'; horiz ? x.fillRect(mx - len / 2, my - 3, len, 6) : x.fillRect(mx - 3, my - len / 2, 6, len);
+    x.fillStyle = '#14a3a066';
+    for (const d of [-this.amp, this.amp]) { const [a, b] = at(d); x.fillRect(a - 6, b - 6, 12, 12); }
+    if (T.ok) { const [a, b] = at(Math.max(-1.6 * this.amp, Math.min(1.6 * this.amp, val))); x.fillStyle = '#ffffffcc'; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); }
+  }
+  summary() {
+    const t = this.trials, ok = t.filter(r => r.correct);
+    return { score: this.score, n: t.length, correct: ok.length, pct: t.length ? 100 * ok.length / t.length : NaN, maxBpm: this.maxBpm, minSize: ok.length ? Math.min(...ok.map(r => r.size_px)) : NaN, speed: mean(t.map(r => r.head_speed)), streak: this.bestStreak };
+  }
+}
+
 /* ---------- drawing helpers ---------- */
 function grid(x, cx, cy, g, yMax, pMax) {
   x.strokeStyle = '#ffffff10'; x.lineWidth = 1;
@@ -692,8 +994,8 @@ function drawVideo(x, w, h, laser) {
 }
 
 /* ---------- stage ---------- */
-const EX = { tf: TargetFinding, jpe: JPE, mt: MovingTarget, rl: Relocation };
-const NAMES = { tf: 'Target finding', jpe: 'Head repositioning', mt: 'Movement tracking', rl: 'Target relocation' };
+const EX = { tf: TargetFinding, jpe: JPE, mt: MovingTarget, rl: Relocation, bp: BubblePop, gl: Glider, ls: LetterSpotter };
+const NAMES = { tf: 'Target finding', jpe: 'Head repositioning', mt: 'Movement tracking', rl: 'Target relocation', bp: 'Bubble pop', gl: 'Glider', ls: 'Letter spotter' };
 function stageMsg(html) { const m = $('#hud-msg'); m.innerHTML = html; m.dataset.m = ''; }
 // while the exercise screen is open, the page underneath can't be clicked, tabbed to or changed
 function lockPage(on) { for (const el of document.querySelectorAll('header.top, #home, #results, footer.foot')) el.inert = on; }
@@ -750,6 +1052,11 @@ function finish(partial) {
   const ex = ST.ex; stopStage();
   if (!ex.trials.length) return;
   const sess = { id: Date.now().toString(36), date: new Date().toISOString(), kind: ex.kind, name: ex.name, partial: !!partial, settings: ex.settings, trials: ex.trials, summary: ex.summary() };
+  if (ex.game) {
+    const best = store.get('jpe.best', {});
+    sess.pb = sess.summary.score > (best[ex.kind] || 0);
+    if (sess.pb) { best[ex.kind] = sess.summary.score; store.set('jpe.best', best); renderBests(); }
+  }
   const all = store.get('jpe.sessions', []); all.unshift(sess); store.set('jpe.sessions', all);
   renderHistory(); showResults(sess);
 }
@@ -758,13 +1065,18 @@ addEventListener('keydown', e => {
   if (ST.loading && e.key === 'Escape') return stopStage();
   if (!ST.on) return;
   if (e.key === 'Escape') finish(true);
+  const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' }[e.key];
+  if (dir && ST.ex.key) { e.preventDefault(); ST.ex.key(dir, performance.now()); }
   if (e.code === 'Space') { e.preventDefault(); ST.ex.mark?.(performance.now(), { ok: T.ok, yaw: T.yaw, pitch: T.pitch }); }
 });
 
 /* ---------- results ---------- */
 const modeName = s => s.settings.mode === 'train' ? 'practice' : 'challenge';
 function headline(s) {
-  const m = s.summary, end = s.partial ? ' · stopped early' : '';
+  const m = s.summary, end = s.partial ? ' · stopped early' : '', pb = s.pb ? ' · new personal best!' : '';
+  if (s.kind === 'bp') return [`${m.score} points${pb}`, `${m.popped} bubbles popped · best combo ${m.combo} · reached level ${m.level}${end}`];
+  if (s.kind === 'gl') return [`${m.hit} of ${m.total} rings, ${m.score} points${pb}`, `${s.settings.difficulty} level · best streak ${m.streak}${end}`];
+  if (s.kind === 'ls') return [`${m.correct} of ${m.n} letters right, ${m.score} points${pb}`, `up to ${m.maxBpm} beats/min · ${s.settings.direction}${end}`];
   if (s.kind === 'rl') return [`Mean relocation error ${f1(m.ae)}°`, `${m.n} repetitions · ${s.settings.amplitude}° targets · ${modeName(s)} mode${end}`];
   if (s.kind === 'mt') return [`Tracking error ${f1(m.err)}°, on target ${Math.round(m.on)}% of the time`, `${m.n} pattern${m.n > 1 ? 's' : ''} · ${s.settings.speed}°/s · ${s.settings.duration} s each${end}`];
   if (s.kind === 'jpe') {
@@ -775,6 +1087,9 @@ function headline(s) {
 }
 function oneLine(s) {
   const m = s.summary;
+  if (s.kind === 'bp') return `${m.score} points · ${m.popped} popped · combo ${m.combo}`;
+  if (s.kind === 'gl') return `${m.score} points · ${m.hit}/${m.total} rings`;
+  if (s.kind === 'ls') return `${m.score} points · ${m.correct}/${m.n} right · up to ${m.maxBpm}/min`;
   if (s.kind === 'rl') return `Relocation ${f1(m.ae)}° (` + Object.entries(m.by).map(([d, v]) => `${DIRS[d].short} ${f1(v.ae)}`).join(', ') + ')';
   if (s.kind === 'mt') return `${f1(m.err)}° error · ${Math.round(m.on)}% on target · ${Math.round(m.lag)} ms lag`;
   if (s.kind === 'jpe') return `Repositioning ${f1(m.ae)}° (` + Object.entries(m.by).map(([d, v]) => `${DIRS[d].short} ${f1(v.ae)}`).join(', ') + ')';
@@ -783,7 +1098,14 @@ function oneLine(s) {
 }
 function figs(s) {
   const m = s.summary, F = [];
-  if (s.kind === 'rl') {
+  if (s.kind === 'bp') {
+    F.push([String(m.score), 'Points'], [String(m.popped), 'Bubbles popped'], [Math.round(m.acc) + '%', 'Caught before they floated away'], [String(m.combo), 'Best combo'], [f1(m.popMs / 1000) + ' s', 'Median time to pop']);
+    if (m.bombs) F.push([String(m.bombs), 'Dark bubbles hit']);
+  } else if (s.kind === 'gl') {
+    F.push([String(m.score), 'Points'], [Math.round(m.acc) + '%', 'Rings flown through'], [f1(m.err) + '°', 'Average distance from ring center'], [String(m.streak), 'Best streak']);
+  } else if (s.kind === 'ls') {
+    F.push([String(m.score), 'Points'], [Math.round(m.pct) + '%', 'Letters right'], [m.maxBpm + '/min', 'Fastest beat'], [Number.isFinite(m.minSize) ? m.minSize + ' px' : '–', 'Smallest letter read'], [Math.round(m.speed) + '°/s', 'Average head speed at the flash']);
+  } else if (s.kind === 'rl') {
     F.push([f1(m.ae) + '°', 'Overall relocation error']);
     for (const [d, v] of Object.entries(m.by)) F.push([f1(v.ae) + '°', `${DIRS[d].label}: ${v.ce >= 0 ? 'past' : 'short'} by ${f1(Math.abs(v.ce))}° on average, consistency ±${f1(v.ve)}°`]);
   } else if (s.kind === 'mt') {
@@ -801,11 +1123,14 @@ function figs(s) {
 }
 const COLS = {
   jpe: [['trial', 'Rep'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['end_yaw', 'Horiz. °'], ['end_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °'], ['peak_deg', 'Excursion °']],
+  bp: [['trial', '#'], ['type', 'Bubble'], ['result', 'Result'], ['time_ms', 'Time ms'], ['target_yaw', 'Yaw °'], ['target_pitch', 'Pitch °']],
+  gl: [['trial', 'Ring'], ['hit', 'Through'], ['error_deg', 'Off center °'], ['target_yaw', 'Ring yaw °'], ['target_pitch', 'Ring pitch °']],
+  ls: [['trial', '#'], ['orientation', 'Pointed'], ['answer', 'Answer'], ['correct', 'Right'], ['bpm', 'Beat /min'], ['size_px', 'Size px'], ['head_speed', 'Head speed °/s'], ['response_ms', 'Response ms']],
   rl: [['trial', 'Rep'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['err_yaw', 'Horiz. °'], ['err_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °']],
   mt: [['trial', '#'], ['pattern', 'Pattern'], ['speed', 'Speed °/s'], ['mean_err', 'Mean error °'], ['rms_err', 'RMS error °'], ['on_target_pct', 'On target %'], ['lag_ms', 'Lag ms'], ['err_at_lag', 'Error after lag °'], ['lost_pct', 'Tracking lost %']],
   tf: [['trial', 'Target'], ['target_yaw', 'Yaw °'], ['target_pitch', 'Pitch °'], ['hit', 'Found'], ['reaction_ms', 'Reaction ms'], ['movement_ms', 'Time ms'], ['efficiency', 'Efficiency'], ['overshoots', 'Overshoots'], ['error_deg', 'End error °']]
 };
-const fmt = (k, v) => v == null ? '' : k === 'hit' ? (v ? 'yes' : 'no') : k === 'efficiency' ? Math.round(v * 100) + '%' : typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(1)) : v;
+const fmt = (k, v) => v == null ? '' : k === 'hit' || k === 'correct' ? (v ? 'yes' : 'no') : k === 'efficiency' ? Math.round(v * 100) + '%' : typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(1)) : v;
 let curSess = null;
 function showResults(s) {
   curSess = s;
@@ -823,6 +1148,31 @@ function drawPlot(s) {
   const cv = $('#res-plot'), { x, w, h } = sizeCanvas(cv), ink = getComputedStyle(cv).color;
   x.clearRect(0, 0, w, h); x.font = '14px Figtree,sans-serif';
   const faint = c => c.replace('rgb(', 'rgba(').replace(')', ',0.25)');
+  if (s.kind === 'ls') {
+    const t = s.trials, pad = 40, lo = 50, hi = 150, Xp = i => pad + (w - pad - 10) * (t.length > 1 ? i / (t.length - 1) : 0.5), Yp = b => h - 30 - (h - 60) * (b - lo) / (hi - lo);
+    x.strokeStyle = faint(ink); x.lineWidth = 1; x.fillStyle = ink; x.textAlign = 'right'; x.font = '12px Figtree,sans-serif';
+    for (const b of [60, 80, 100, 120, 140]) { x.beginPath(); x.moveTo(pad, Yp(b)); x.lineTo(w - 10, Yp(b)); x.stroke(); x.fillText(b + '/min', pad - 4, Yp(b) + 4); }
+    t.forEach((r, i) => { x.fillStyle = r.correct ? TEAL : ACC; x.beginPath(); x.arc(Xp(i), Yp(r.bpm), 3 + r.size_px / 10, 0, 7); x.fill(); });
+    x.textAlign = 'left'; x.fillStyle = ink; x.fillText('each letter: teal right, coral wrong; bigger dot = bigger letter', pad, 16);
+    return;
+  }
+  if (s.kind === 'bp' || s.kind === 'gl') {
+    const yR = (s.kind === 'gl' ? 25 : s.settings.range) + 6, pR = (s.kind === 'gl' ? 15 : Math.round(s.settings.range * 0.6)) + 8;
+    const g = Math.min((w / 2 - 20) / yR, (h / 2 - 20) / pR), cx = w / 2, cy = h / 2;
+    x.strokeStyle = faint(ink); x.lineWidth = 1; x.strokeRect(cx - yR * g, cy - pR * g, 2 * yR * g, 2 * pR * g); cross(x, cx, cy, 10, faint(ink));
+    for (const t of s.trials) {
+      const tx = cx + t.target_yaw * g, ty = cy - t.target_pitch * g;
+      if (s.kind === 'gl') {
+        x.strokeStyle = faint(ink); x.beginPath(); x.moveTo(tx, ty); x.lineTo(cx + t.end_yaw * g, cy - t.end_pitch * g); x.stroke();
+        ring(x, tx, ty, 6, t.hit ? TEAL : ACC, 2.5);
+      } else if (t.result === 'popped') { x.fillStyle = t.type === 'gold' ? '#e0a800' : TEAL; x.beginPath(); x.arc(tx, ty, 5, 0, 7); x.fill(); }
+      else if (t.result === 'bomb') cross(x, tx, ty, 6, ACC);
+      else if (t.result === 'missed') ring(x, tx, cy - pR * g + 8, 5, ACC, 2);
+    }
+    x.fillStyle = ink; x.textAlign = 'left'; x.font = '13px Figtree,sans-serif';
+    x.fillText(s.kind === 'gl' ? 'rings: teal through, coral missed; lines show where the glider was' : 'teal: popped where it was popped · gold: gold bubbles · coral circles at top: floated away', 4, h - 4);
+    return;
+  }
   if (s.kind === 'mt') {
     const n = s.trials.length, pw = w / n, yR = s.settings.range + 5, pR = Math.round(s.settings.range * 0.6) + 5;
     const g = Math.min((pw / 2 - 12) / yR, (h / 2 - 30) / pR);
@@ -871,7 +1221,7 @@ function drawPlot(s) {
   }
 }
 function toCSV(list) {
-  const keys = ['session', 'date', 'exercise', 'trial', 'direction', 'target_yaw', 'target_pitch', 'hit', 'reaction_ms', 'movement_ms', 'efficiency', 'overshoots', 'end_yaw', 'end_pitch', 'err_yaw', 'err_pitch', 'error_deg', 'signed_deg', 'peak_deg', 'pattern', 'speed', 'duration_s', 'mean_err', 'rms_err', 'on_target_pct', 'lag_ms', 'err_at_lag', 'lost_pct'];
+  const keys = ['session', 'date', 'exercise', 'trial', 'direction', 'target_yaw', 'target_pitch', 'hit', 'reaction_ms', 'movement_ms', 'efficiency', 'overshoots', 'end_yaw', 'end_pitch', 'err_yaw', 'err_pitch', 'error_deg', 'signed_deg', 'peak_deg', 'pattern', 'speed', 'duration_s', 'mean_err', 'rms_err', 'on_target_pct', 'lag_ms', 'err_at_lag', 'lost_pct', 'type', 'result', 'time_ms', 'orientation', 'answer', 'correct', 'bpm', 'size_px', 'head_speed', 'response_ms'];
   const q = v => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
   const rows = [keys.join(',')];
   for (const s of list) for (const t of s.trials) rows.push(keys.map(k => q(k === 'session' ? s.id : k === 'date' ? new Date(s.date).toLocaleString() : k === 'exercise' ? s.name : t[k])).join(','));
@@ -909,6 +1259,11 @@ $('#clear-all').onclick = e => {
   else { b.dataset.arm = 1; b.textContent = 'Click again to clear'; setTimeout(() => { b.textContent = 'Clear history'; delete b.dataset.arm; }, 3000); }
 };
 renderHistory();
+function renderBests() {
+  const best = store.get('jpe.best', {});
+  for (const k of ['bp', 'gl', 'ls']) { const el = document.getElementById('best-' + k); if (el) el.textContent = best[k] ? `Personal best: ${best[k]} points` : 'No score yet. Set the first one.'; }
+}
+renderBests();
 
 /* ---------- home ---------- */
 $('#cam-btn').onclick = () => { unlockAudio(); if (S.src === 'mouse') { S.src = 'camera'; $('#src').value = 'camera'; store.set('jpe.settings', S); setSource(); } startCamera(); };
