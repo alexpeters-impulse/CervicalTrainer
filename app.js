@@ -25,11 +25,13 @@ const DEF = {
   'tf-n': '12', 'tf-size': '4', 'tf-range': '30', 'tf-dwell': '800', 'tf-pattern': 'random', 'tf-vision': 'visible',
   'jpe-n': '6', 'jpe-order': 'blocked', 'jpe-mode': 'test', 'jpe-thr': '30', 'jpe-rezero': 'on', 'jpe-tick': 'on',
   'jpe-rotL': true, 'jpe-rotR': true, 'jpe-flex': false, 'jpe-ext': false,
-  'mt-pattern': 'all', 'mt-speed': '14', 'mt-dur': '30', 'mt-range': '30',
+  'mt-pattern': 'all', 'mt-speed': '7', 'mt-dur': '30', 'mt-range': '30',
   'rl-amp': '30', 'rl-n': '5', 'rl-order': 'blocked', 'rl-mode': 'test',
   'rl-rotL': true, 'rl-rotR': true, 'rl-flex': false, 'rl-ext': false
 };
 const S = { ...DEF, ...store.get('jpe.settings', {}) };
+// movement tracking speeds were lowered: carry a saved Slow/Medium/Fast choice over to the new values
+S['mt-speed'] = { 8: '4', 14: '7', 22: '10' }[S['mt-speed']] || S['mt-speed'];
 for (const k in DEF) {
   const el = document.getElementById(k);
   if (!el) continue;
