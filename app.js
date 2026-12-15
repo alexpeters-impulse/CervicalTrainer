@@ -12,6 +12,9 @@ const f1 = x => Number.isFinite(x) ? x.toFixed(1) : '–';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+// session state: on = exercise running, loading = exercise screen open while the camera/tracker starts
+const ST = { on: false, loading: false, ex: null, phase: 'calib', still: null };
+
 /* ---------- settings ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -30,10 +33,13 @@ const S = { ...DEF, ...store.get('jpe.settings', {}) };
 for (const k in DEF) {
   const el = document.getElementById(k);
   if (!el) continue;
-  if (el.type === 'checkbox') { el.checked = !!S[k]; el.onchange = () => { S[k] = el.checked; store.set('jpe.settings', S); }; }
+  // settings can't change while an exercise screen is open (it would reset tracking mid-session)
+  const busy = () => { if (!ST.on && !ST.loading) return false; el.type === 'checkbox' ? el.checked = !!S[k] : el.value = S[k]; return true; };
+  if (el.type === 'checkbox') { el.checked = !!S[k]; el.onchange = () => { if (busy()) return; S[k] = el.checked; store.set('jpe.settings', S); }; }
   else {
     el.value = S[k];
     el.onchange = () => {
+      if (busy()) return;
       S[k] = el.value; store.set('jpe.settings', S);
       if (k === 'src') setSource();
       if (k === 'smooth') resetFilters();
@@ -82,9 +88,17 @@ function resetFilters() {
 resetFilters();
 addEventListener('mousemove', e => { T.mouse = { x: e.clientX, y: e.clientY }; });
 
-function setStatus(text, cls = '') { const el = $('#status'); el.textContent = text; el.className = 'pill ' + cls; }
+function setStatus(text, cls = '') {
+  const el = $('#status'); el.textContent = text; el.className = 'pill ' + cls;
+  if (ST.loading) stageMsg(cls === 'err' ? `${esc(text)}<small>${text.startsWith('Camera blocked') ? 'allow camera access in the browser address bar, then press Back and try again' : 'press Back and try again'}</small>` : `${esc(text)}<small>the first start can take up to a minute</small>`);
+}
 
-async function startCamera() {
+let camLoad = null;
+function startCamera() {
+  camLoad ??= openCamera().then(ok => { if (!ok) camLoad = null; return ok; });
+  return camLoad;
+}
+async function openCamera() {
   if (T.stream && T.lm) return true;
   if (!navigator.mediaDevices?.getUserMedia) { setStatus('Camera needs https or localhost', 'err'); return false; }
   setStatus('Requesting camera…');
@@ -676,14 +690,27 @@ function drawVideo(x, w, h, laser) {
 }
 
 /* ---------- stage ---------- */
-const ST = { on: false, ex: null, phase: 'calib', still: null };
+const EX = { tf: TargetFinding, jpe: JPE, mt: MovingTarget, rl: Relocation };
+const NAMES = { tf: 'Target finding', jpe: 'Head repositioning', mt: 'Movement tracking', rl: 'Target relocation' };
+function stageMsg(html) { const m = $('#hud-msg'); m.innerHTML = html; m.dataset.m = ''; }
+// while the exercise screen is open, the page underneath can't be clicked, tabbed to or changed
+function lockPage(on) { for (const el of document.querySelectorAll('header.top, #home, #results, footer.foot')) el.inert = on; }
 async function startExercise(kind) {
+  if (ST.on || ST.loading) return;
   unlockAudio();
   if (S['fs'] === 'on') document.documentElement.requestFullscreen?.().catch(() => { });
-  if (S.src === 'camera' && !(await startCamera())) { document.fullscreenElement && document.exitFullscreen(); return; }
-  ST.ex = new ({ tf: TargetFinding, jpe: JPE, mt: MovingTarget, rl: Relocation })[kind]();
+  // open the exercise screen straight away so a slow first load can't be mistaken for nothing happening
+  ST.loading = true; lockPage(true);
+  $('#stage').hidden = false; $('#hud-title').textContent = NAMES[kind]; $('#hud-prog').textContent = ''; $('#hud-warn').textContent = '';
+  $('#hud-stop').textContent = 'Back (Esc)'; $('#thumb').hidden = true;
+  $('#stage-c').getContext('2d').clearRect(0, 0, 1e5, 1e5);
+  stageMsg(S.src === 'camera' ? 'Starting camera…' : 'Starting…');
+  if (S.src === 'camera' && !(await startCamera())) { if (!ST.loading) return; setStatus($('#status').textContent, 'err'); return; }
+  if (!ST.loading) return; // Back was pressed while loading
+  ST.loading = false;
+  $('#hud-stop').textContent = 'Stop (Esc)';
+  ST.ex = new EX[kind]();
   ST.phase = 'calib'; ST.still = null; ST.on = true; ST.t0 = performance.now();
-  $('#stage').hidden = false; $('#hud-title').textContent = ST.ex.name;
   say(S.src === 'mouse' ? 'Put the pointer on the center dot and hold still.' : 'Sit upright, face the center of the screen, and hold still.');
 }
 function stageFrame(now) {
@@ -713,7 +740,7 @@ function stageFrame(now) {
   $('#thumb').hidden = S.src !== 'camera';
 }
 function stopStage() {
-  ST.on = false; $('#stage').hidden = true;
+  ST.on = false; ST.loading = false; $('#stage').hidden = true; lockPage(false);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
   window.speechSynthesis?.cancel();
 }
@@ -724,8 +751,9 @@ function finish(partial) {
   const all = store.get('jpe.sessions', []); all.unshift(sess); store.set('jpe.sessions', all);
   renderHistory(); showResults(sess);
 }
-$('#hud-stop').onclick = () => finish(true);
+$('#hud-stop').onclick = () => ST.on ? finish(true) : stopStage();
 addEventListener('keydown', e => {
+  if (ST.loading && e.key === 'Escape') return stopStage();
   if (!ST.on) return;
   if (e.key === 'Escape') finish(true);
   if (e.code === 'Space') { e.preventDefault(); ST.ex.mark?.(performance.now(), { ok: T.ok, yaw: T.yaw, pitch: T.pitch }); }
