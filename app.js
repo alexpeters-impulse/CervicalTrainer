@@ -29,7 +29,7 @@ const DEF = {
   'mt-pattern': 'all', 'mt-speed': '7', 'mt-dur': '30', 'mt-range': '30',
   'rl-amp': '30', 'rl-n': '5', 'rl-order': 'blocked', 'rl-mode': 'test',
   'rl-rotL': true, 'rl-rotR': true, 'rl-flex': false, 'rl-ext': false,
-  'bp-diff': 'med', 'bp-dur': '60', 'bp-range': '20', 'gl-diff': 'easy', 'gl-dur': '60', 'ls-dir': 'horizontal', 'ls-bpm': '60', 'ls-dur': '60'
+  'bp-diff': 'med', 'bp-dur': '60', 'bp-range': '20', 'gl-diff': 'easy', 'gl-dur': '60', 'gl-obs': 'on', 'ls-dir': 'horizontal', 'ls-bpm': '60', 'ls-dur': '60'
 };
 const S = { ...DEF, ...store.get('jpe.settings', {}) };
 // movement tracking speeds were lowered: carry a saved Slow/Medium/Fast choice over to the new values
@@ -757,15 +757,18 @@ class BubblePop {
 }
 
 const GL_D = {
-  easy: { r: 5.5, gap: 1700, amp: 0.5, sharp: 0, travel: 3200, hint: true },
-  med: { r: 4.5, gap: 1350, amp: 0.75, sharp: 0.12, travel: 2800, hint: true },
-  hard: { r: 3.5, gap: 1050, amp: 0.9, sharp: 0.25, travel: 2400, hint: false }
+  // storm: chance of a storm cloud between two rings; sr: its radius in degrees
+  easy: { r: 5.5, gap: 1700, amp: 0.5, sharp: 0, travel: 3200, hint: true, storm: 0.3, sr: 2.5 },
+  med: { r: 4.5, gap: 1350, amp: 0.75, sharp: 0.12, travel: 2800, hint: true, storm: 0.45, sr: 3 },
+  hard: { r: 3.5, gap: 1050, amp: 0.9, sharp: 0.25, travel: 2400, hint: false, storm: 0.6, sr: 3.5 }
 };
 class Glider {
   constructor() {
     this.kind = 'gl'; this.name = 'Glider'; this.game = true;
     this.d = GL_D[S['gl-diff']] || GL_D.easy; this.yR = 25; this.pR = 15; this.dur = +S['gl-dur'] * 1000;
-    this.settings = { difficulty: S['gl-diff'], duration: this.dur / 1000 };
+    this.storms = S['gl-obs'] !== 'off';
+    this.settings = { difficulty: S['gl-diff'], duration: this.dur / 1000, obstacles: this.storms ? 'on' : 'off' };
+    this.bumps = 0; this.shake = -1e9; this.stormAt = null;
     this.ph = [0, 0, 0, 0].map(() => Math.random() * 6.3); this.jog = 0;
     Object.assign(this, { trials: [], rings: [], fx: [], clouds: [], score: 0, streak: 0, bestStreak: 0, hit: 0, done: false, phase: 'play', px: 0, pp: 0, bank: 0 });
     for (let i = 0; i < 40; i++) this.clouds.push(this.cloud(Math.random()));
@@ -794,12 +797,32 @@ class Glider {
       c.y = Math.max(-this.yR, Math.min(this.yR, c.y + this.jog));
       this.rings.push({ y: c.y, p: c.p, born: now, z: 1, done: false });
       this.nextAt = now + this.d.gap;
+      // sometimes send a storm cloud halfway to the next ring, a little off the flight path
+      if (this.storms && el > 2500 && Math.random() < this.d.storm) this.stormAt = now + this.d.gap / 2;
     }
-    for (const r of this.rings) { r.z = 1 - (now - r.born) / this.d.travel; if (!r.done && r.z <= 0) this.judge(r, now); }
+    if (this.stormAt && now >= this.stormAt) {
+      this.stormAt = null;
+      const c = this.pathAt((el + this.d.travel) / 1000), a = Math.random() * Math.PI * 2, off = this.d.sr * 0.6;
+      this.rings.push({
+        storm: true, r: this.d.sr, born: now, z: 1, done: false,
+        y: Math.max(-this.yR, Math.min(this.yR, c.y + this.jog + Math.cos(a) * off)), p: Math.max(-this.pR, Math.min(this.pR, c.p + Math.sin(a) * off))
+      });
+    }
+    for (const r of this.rings) { r.z = 1 - (now - r.born) / this.d.travel; if (!r.done && r.z <= 0) r.storm ? this.dodge(r, now) : this.judge(r, now); }
     this.rings = this.rings.filter(r => r.z > -0.25);
     if (el >= this.dur && !this.rings.some(r => !r.done)) {
-      this.phase = 'end'; this.until = now + 2500; endChime(); say(`Landed! ${this.hit} of ${this.trials.length} rings.`);
+      this.phase = 'end'; this.until = now + 2500; endChime(); say(`Landed! ${this.hit} of ${this.ringCount()} rings.`);
     }
+  }
+  ringCount() { return this.trials.filter(t => t.type !== 'storm').length; }
+  dodge(o, now) {
+    o.done = true;
+    const d = Math.hypot(this.px - o.y, this.pp - o.p), bumped = d < o.r + 0.8; o.bumped = bumped;
+    if (bumped) {
+      this.bumps++; this.streak = 0; this.score = Math.max(0, this.score - 15); this.shake = now;
+      beep(110, 0.35, 0.3); this.fx.push({ y: o.y, p: o.p, t: now, text: 'bump! −15', c: ACC });
+    }
+    this.trials.push({ trial: this.trials.length + 1, type: 'storm', result: bumped ? 'bumped' : 'dodged', target_yaw: r1(o.y), target_pitch: r1(o.p), end_yaw: r1(this.px), end_pitch: r1(this.pp), error_deg: +d.toFixed(2) });
   }
   judge(r, now) {
     r.done = true;
@@ -810,29 +833,32 @@ class Glider {
       this.score += pts; beep(Math.min(1400, 600 + this.streak * 40), 0.1);
       this.fx.push({ y: r.y, p: r.p, t: now, text: '+' + pts + (bull ? ' bullseye' : ''), c: '#ffffff' });
     } else { this.streak = 0; beep(200, 0.2, 0.15); this.fx.push({ y: r.y, p: r.p, t: now, text: 'miss', c: ACC }); }
-    this.trials.push({ trial: this.trials.length + 1, target_yaw: r1(r.y), target_pitch: r1(r.p), end_yaw: r1(this.px), end_pitch: r1(this.pp), error_deg: +err.toFixed(2), hit });
+    this.trials.push({ trial: this.trials.length + 1, type: 'ring', target_yaw: r1(r.y), target_pitch: r1(r.p), end_yaw: r1(this.px), end_pitch: r1(this.pp), error_deg: +err.toFixed(2), hit });
   }
   hud() {
     const left = Math.max(0, Math.ceil((this.dur - (performance.now() - this.t0)) / 1000));
-    return `Score ${this.score} · Rings ${this.hit}/${this.trials.length}${this.streak > 2 ? ` · streak ${this.streak}` : ''} · ${left} s`;
+    return `Score ${this.score} · Rings ${this.hit}/${this.ringCount()}${this.bumps ? ` · bumps ${this.bumps}` : ''}${this.streak > 2 ? ` · streak ${this.streak}` : ''} · ${left} s`;
   }
   msg() {
     if (this.phase === 'end') return `Landed! ${this.score} points`;
-    return performance.now() - this.t0 < 2500 ? 'Fly through the rings' : '';
+    return performance.now() - this.t0 < 2500 ? (this.storms ? 'Fly through the rings, dodge the storms' : 'Fly through the rings') : '';
   }
   draw(x, W, H, g, now) {
     const cx = W / 2, cy = H / 2, X = y => cx + y * g, Y = p => cy - p * g, f = z => 1 / (1 + 4 * Math.max(z, -0.2));
+    const sh = 1 - (now - this.shake) / 300;
+    x.save(); if (sh > 0) x.translate((Math.random() - 0.5) * 14 * sh, (Math.random() - 0.5) * 14 * sh);
     const sky = x.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#123a5a'); sky.addColorStop(1, '#0b1517');
     x.fillStyle = sky; x.fillRect(0, 0, W, H);
     for (const c of this.clouds) {
       const k = f(c.z); x.fillStyle = `rgba(255,255,255,${0.04 + 0.1 * (1 - c.z)})`;
       x.beginPath(); x.arc(cx + c.x * g * k * 0.5, cy - c.y * g * k * 0.5, c.s * 14 * k, 0, 7); x.fill();
     }
-    const next = this.rings.filter(r => !r.done).sort((a, b) => a.z - b.z)[0];
+    const next = this.rings.filter(r => !r.done && !r.storm).sort((a, b) => a.z - b.z)[0];
     if (next && this.d.hint) ring(x, X(next.y), Y(next.p), this.d.r * g, 'rgba(255,90,60,.3)', 1.5);
     for (const r of [...this.rings].sort((a, b) => b.z - a.z)) {
       const k = f(r.z), col = r.done ? (r.hit ? TEAL : ACC) : r === next ? ACC : 'rgba(255,255,255,.55)';
       x.globalAlpha = r.done ? Math.max(0, 1 + r.z * 4) : Math.min(1, (1 - r.z) * 2 + 0.2);
+      if (r.storm) { stormCloud(x, cx + r.y * g * k, cy - r.p * g * k, r.r * g * k, r.bumped, now); x.globalAlpha = 1; continue; }
       ring(x, cx + r.y * g * k, cy - r.p * g * k, this.d.r * g * k, col, Math.max(2, 7 * k));
       x.globalAlpha = 1;
     }
@@ -842,13 +868,24 @@ class Glider {
     x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(0, -14); x.lineTo(26, 10); x.lineTo(0, 4); x.lineTo(-26, 10); x.closePath(); x.fill();
     x.fillStyle = '#bfe9ff'; x.beginPath(); x.moveTo(0, -14); x.lineTo(0, 4); x.lineTo(-26, 10); x.closePath(); x.fill();
     x.restore();
+    x.restore();
   }
   summary() {
-    const t = this.trials;
-    return { score: this.score, hit: this.hit, total: t.length, acc: t.length ? 100 * this.hit / t.length : NaN, err: mean(t.map(r => r.error_deg)), streak: this.bestStreak };
+    const t = this.trials.filter(r => r.type !== 'storm'), st = this.trials.filter(r => r.type === 'storm');
+    return { score: this.score, hit: this.hit, total: t.length, acc: t.length ? 100 * this.hit / t.length : NaN, err: mean(t.map(r => r.error_deg)), streak: this.bestStreak, storms: st.length, bumps: this.bumps };
   }
 }
 
+// dark storm cloud with a lightning bolt; R is its radius in pixels
+function stormCloud(x, cx, cy, R, bumped, now) {
+  const puffs = [[-0.5, 0.1, 0.55], [0, -0.25, 0.7], [0.5, 0.05, 0.55], [0.1, 0.3, 0.5]];
+  x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(2, R * 0.08);
+  for (const [a, b, c] of puffs) { x.beginPath(); x.arc(cx + a * R, cy + b * R, c * R, 0, 7); x.stroke(); }
+  x.fillStyle = bumped ? '#a8442f' : '#6b7186';
+  for (const [a, b, c] of puffs) { x.beginPath(); x.arc(cx + a * R, cy + b * R, c * R, 0, 7); x.fill(); }
+  x.strokeStyle = (now / 150 | 0) % 3 ? '#ffd24a' : '#fff4c2'; x.lineWidth = Math.max(2, R * 0.12); x.lineJoin = 'round';
+  x.beginPath(); x.moveTo(cx + 0.05 * R, cy + 0.2 * R); x.lineTo(cx - 0.15 * R, cy + 0.6 * R); x.lineTo(cx + 0.1 * R, cy + 0.6 * R); x.lineTo(cx - 0.1 * R, cy + 1.0 * R); x.stroke();
+}
 const SIZES = [80, 66, 54, 44, 36, 30, 25, 21, 18, 15];
 // tumbling E: arms point right at rotation 0
 function drawE(x, cx, cy, s, ori) {
@@ -1075,7 +1112,7 @@ const modeName = s => s.settings.mode === 'train' ? 'practice' : 'challenge';
 function headline(s) {
   const m = s.summary, end = s.partial ? ' · stopped early' : '', pb = s.pb ? ' · new personal best!' : '';
   if (s.kind === 'bp') return [`${m.score} points${pb}`, `${m.popped} bubbles popped · best combo ${m.combo} · reached level ${m.level}${end}`];
-  if (s.kind === 'gl') return [`${m.hit} of ${m.total} rings, ${m.score} points${pb}`, `${s.settings.difficulty} level · best streak ${m.streak}${end}`];
+  if (s.kind === 'gl') return [`${m.hit} of ${m.total} rings, ${m.score} points${pb}`, `${s.settings.difficulty} level · best streak ${m.streak}${m.storms ? ` · ${m.storms - m.bumps} of ${m.storms} storms dodged` : ''}${end}`];
   if (s.kind === 'ls') return [`${m.correct} of ${m.n} letters right, ${m.score} points${pb}`, `up to ${m.maxBpm} beats/min · ${s.settings.direction}${end}`];
   if (s.kind === 'rl') return [`Mean relocation error ${f1(m.ae)}°`, `${m.n} repetitions · ${s.settings.amplitude}° targets · ${modeName(s)} mode${end}`];
   if (s.kind === 'mt') return [`Tracking error ${f1(m.err)}°, on target ${Math.round(m.on)}% of the time`, `${m.n} pattern${m.n > 1 ? 's' : ''} · ${s.settings.speed}°/s · ${s.settings.duration} s each${end}`];
@@ -1088,7 +1125,7 @@ function headline(s) {
 function oneLine(s) {
   const m = s.summary;
   if (s.kind === 'bp') return `${m.score} points · ${m.popped} popped · combo ${m.combo}`;
-  if (s.kind === 'gl') return `${m.score} points · ${m.hit}/${m.total} rings`;
+  if (s.kind === 'gl') return `${m.score} points · ${m.hit}/${m.total} rings${m.storms ? ` · ${m.storms - m.bumps}/${m.storms} storms dodged` : ''}`;
   if (s.kind === 'ls') return `${m.score} points · ${m.correct}/${m.n} right · up to ${m.maxBpm}/min`;
   if (s.kind === 'rl') return `Relocation ${f1(m.ae)}° (` + Object.entries(m.by).map(([d, v]) => `${DIRS[d].short} ${f1(v.ae)}`).join(', ') + ')';
   if (s.kind === 'mt') return `${f1(m.err)}° error · ${Math.round(m.on)}% on target · ${Math.round(m.lag)} ms lag`;
@@ -1103,6 +1140,7 @@ function figs(s) {
     if (m.bombs) F.push([String(m.bombs), 'Dark bubbles hit']);
   } else if (s.kind === 'gl') {
     F.push([String(m.score), 'Points'], [Math.round(m.acc) + '%', 'Rings flown through'], [f1(m.err) + '°', 'Average distance from ring center'], [String(m.streak), 'Best streak']);
+    if (m.storms) F.push([`${m.storms - m.bumps}/${m.storms}`, 'Storm clouds dodged']);
   } else if (s.kind === 'ls') {
     F.push([String(m.score), 'Points'], [Math.round(m.pct) + '%', 'Letters right'], [m.maxBpm + '/min', 'Fastest beat'], [Number.isFinite(m.minSize) ? m.minSize + ' px' : '–', 'Smallest letter read'], [Math.round(m.speed) + '°/s', 'Average head speed at the flash']);
   } else if (s.kind === 'rl') {
@@ -1124,7 +1162,7 @@ function figs(s) {
 const COLS = {
   jpe: [['trial', 'Rep'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['end_yaw', 'Horiz. °'], ['end_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °'], ['peak_deg', 'Excursion °']],
   bp: [['trial', '#'], ['type', 'Bubble'], ['result', 'Result'], ['time_ms', 'Time ms'], ['target_yaw', 'Yaw °'], ['target_pitch', 'Pitch °']],
-  gl: [['trial', 'Ring'], ['hit', 'Through'], ['error_deg', 'Off center °'], ['target_yaw', 'Ring yaw °'], ['target_pitch', 'Ring pitch °']],
+  gl: [['trial', '#'], ['type', 'Object'], ['hit', 'Through ring'], ['result', 'Storm'], ['error_deg', 'Distance from center °'], ['target_yaw', 'Yaw °'], ['target_pitch', 'Pitch °']],
   ls: [['trial', '#'], ['orientation', 'Pointed'], ['answer', 'Answer'], ['correct', 'Right'], ['bpm', 'Beat /min'], ['size_px', 'Size px'], ['head_speed', 'Head speed °/s'], ['response_ms', 'Response ms']],
   rl: [['trial', 'Rep'], ['direction', 'Movement'], ['error_deg', 'Error °'], ['err_yaw', 'Horiz. °'], ['err_pitch', 'Vert. °'], ['signed_deg', 'Past(+)/short(−) °']],
   mt: [['trial', '#'], ['pattern', 'Pattern'], ['speed', 'Speed °/s'], ['mean_err', 'Mean error °'], ['rms_err', 'RMS error °'], ['on_target_pct', 'On target %'], ['lag_ms', 'Lag ms'], ['err_at_lag', 'Error after lag °'], ['lost_pct', 'Tracking lost %']],
@@ -1162,6 +1200,7 @@ function drawPlot(s) {
     x.strokeStyle = faint(ink); x.lineWidth = 1; x.strokeRect(cx - yR * g, cy - pR * g, 2 * yR * g, 2 * pR * g); cross(x, cx, cy, 10, faint(ink));
     for (const t of s.trials) {
       const tx = cx + t.target_yaw * g, ty = cy - t.target_pitch * g;
+      if (s.kind === 'gl' && t.type === 'storm') { t.result === 'bumped' ? cross(x, tx, ty, 7, ACC) : ring(x, tx, ty, 5, faint(ink), 3); continue; }
       if (s.kind === 'gl') {
         x.strokeStyle = faint(ink); x.beginPath(); x.moveTo(tx, ty); x.lineTo(cx + t.end_yaw * g, cy - t.end_pitch * g); x.stroke();
         ring(x, tx, ty, 6, t.hit ? TEAL : ACC, 2.5);
@@ -1170,7 +1209,7 @@ function drawPlot(s) {
       else if (t.result === 'missed') ring(x, tx, cy - pR * g + 8, 5, ACC, 2);
     }
     x.fillStyle = ink; x.textAlign = 'left'; x.font = '13px Figtree,sans-serif';
-    x.fillText(s.kind === 'gl' ? 'rings: teal through, coral missed; lines show where the glider was' : 'teal: popped where it was popped · gold: gold bubbles · coral circles at top: floated away', 4, h - 4);
+    x.fillText(s.kind === 'gl' ? 'rings: teal through, coral missed; lines show where the glider was · storms: grey dodged, coral cross bumped' : 'teal: popped where it was popped · gold: gold bubbles · coral circles at top: floated away', 4, h - 4);
     return;
   }
   if (s.kind === 'mt') {
